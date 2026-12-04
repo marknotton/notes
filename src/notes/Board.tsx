@@ -200,9 +200,8 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
 
           {view.kind !== "trash" && view.kind !== "archive" && !query && (
             <div className="composer">
-              <button className="composer__main" onClick={() => startNew("text")}><IconPlus /> Write a note…</button>
-              <button className="btn btn--icon" aria-label="New checklist" title="New checklist (L)" onClick={() => startNew("checklist")}><IconList /></button>
-              <button className="btn btn--icon" aria-label="New note" title="New note (C)" onClick={() => startNew("text")}><IconText /></button>
+              <button className="btn btn--primary" title="New note (C)" onClick={() => startNew("text")}><IconPlus /> New note</button>
+              <button className="btn btn--secondary" title="New checklist (L)" onClick={() => startNew("checklist")}><IconList /> New checklist</button>
             </div>
           )}
 

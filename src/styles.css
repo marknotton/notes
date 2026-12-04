@@ -364,7 +364,7 @@ code { font-family: var(--font-mono); font-size: 0.92em; background: var(--surfa
 .avatar--sm { width: 22px; height: 22px; font-size: 10px; }
 
 /* Popover menus */
-.menu { position: absolute; z-index: 60; min-width: 200px; padding: 6px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: pop .14s var(--ease); }
+.menu { position: absolute; z-index: 150; min-width: 200px; padding: 6px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow-lg); animation: pop .14s var(--ease); }
 .menu__item { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border: 0; background: none; border-radius: var(--radius-sm); text-align: left; color: var(--text); font-size: var(--fs); }
 .menu__item:hover, .menu__item:focus-visible { background: var(--surface-2); }
 .menu__item--danger { color: var(--error); }
@@ -460,9 +460,9 @@ html:has(.page) body { overflow: auto; }
 .view-title { font-size: var(--fs-xl); font-weight: 750; letter-spacing: -0.02em; margin: 6px 4px 14px; }
 
 /* Composer */
-.composer { display: flex; align-items: center; gap: 4px; max-width: 620px; margin: 0 auto calc(var(--gap) * 2); padding: 6px 8px 6px 6px; border-radius: var(--radius-lg); background: var(--glass); backdrop-filter: blur(12px); border: 1px solid var(--border); box-shadow: var(--shadow); }
-.composer__main { flex: 1; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border: 0; background: none; border-radius: var(--radius); color: var(--text-3); font-size: var(--fs-md); text-align: left; }
-.composer__main:hover { color: var(--text-2); background: color-mix(in srgb, var(--text) 4%, transparent); }
+/* New note buttons: plain actions, aligned with the notes, so they never read as a second search box */
+.composer { display: flex; align-items: center; gap: 8px; margin: 0 0 calc(var(--gap) * 1.5); }
+@media (max-width: 640px) { .composer { display: none; } }
 
 /* Sections and layouts */
 .board-section { margin-bottom: calc(var(--gap) * 2); }

@@ -142,21 +142,58 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
     if (cmd === "closeNote") { void close(); return true }
     if (cmd === "pin") { set({ pinned: !draftRef.current.pinned }); return true }
     if (cmd === "archive") { set({ archived: !draftRef.current.archived }); return true }
+    if (cmd === "undo" && untouchedSinceSwitch()) { undoSwitch(); return true }
     return false
   })
 
   const pickReminder = (current: number | null) => new Promise<number | null | undefined>((resolve) => setReminderFor({ current, resolve }))
 
+  // Switching between text and checklist. The note as it was before the switch
+  // is kept, so switching straight back (or Undo / ⌘Z) restores it exactly
+  // instead of rebuilding it from the converted lines.
+  const switched = useRef<{ before: Note, after: Note } | null>(null)
+  const applySwitch = (before: Note, after: Note) => {
+    switched.current = { before, after }
+    setDraft(after)
+    toast(after.type === "checklist" ? "Switched to a checklist" : "Switched to text", { action: { label: "Undo", run: undoSwitch } })
+  }
+  const undoSwitch = () => {
+    const s = switched.current
+    if (!s) return false
+    switched.current = null
+    setDraft((d) => ({ ...s.before, title: d.title, colour: d.colour, background: d.background, labels: d.labels, pinned: d.pinned, archived: d.archived, reminderAt: d.reminderAt }))
+    return true
+  }
+  /** Whether nothing has changed since the last switch, so it can be reversed cleanly */
+  const untouchedSinceSwitch = () => !!switched.current && !contentDiffers(switched.current.after, draftRef.current)
+
   const toChecklist = () => {
-    const lines = richToText(draft.body).split("\n").map((l) => l.replace(/^[-*•☐☑]\s*/, "").trim()).filter(Boolean)
-    const items: ChecklistItem[] = lines.map((text, i) => ({ id: uuid(), text, done: false, indent: 0, pos: i, remindAt: null }))
-    set({ type: "checklist", items: [...draft.items, ...items], body: null, bodyText: "" })
+    if (untouchedSinceSwitch() && switched.current!.before.type === "checklist") return void undoSwitch()
+    const lines = richToText(draft.body).split("\n").map((l) => l.replace(/^[-*•☐☑✓]\s*/, "").trim()).filter(Boolean)
+    const start = liveItems(draft.items).length
+    const items: ChecklistItem[] = lines.map((text, i) => ({ id: uuid(), text, done: false, indent: 0, pos: start + i, remindAt: null }))
+    applySwitch(draft, { ...draft, type: "checklist", items: [...draft.items, ...items], body: null, bodyText: "" })
   }
   const toText = () => {
+    if (untouchedSinceSwitch() && switched.current!.before.type === "text") return void undoSwitch()
     const items = liveItems(draft.items)
-    const body: RichNode = { type: "doc", content: items.length ? [{ type: "bulletList", content: items.map((i) => ({ type: "listItem", content: [{ type: "paragraph", content: i.text ? [{ type: "text", text: (i.done ? "✓ " : "") + i.text }] : [] }] })) }] : [{ type: "paragraph" }] }
-    set({ type: "text", body, items: draft.items.map((i) => ({ ...i, deleted: true, text: "" })) })
+    // One plain paragraph per item (ticked ones marked), not a bulleted list
+    const body: RichNode = { type: "doc", content: items.length ? items.map((i) => ({ type: "paragraph", content: i.text ? [{ type: "text", text: (i.done ? "✓ " : "") + i.text }] : [] })) : [{ type: "paragraph" }] }
+    applySwitch(draft, { ...draft, type: "text", body, items: draft.items.map((i) => ({ ...i, deleted: true, text: "" })) })
   }
+
+  // ⌘Z / Ctrl+Z straight after a switch reverses it
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "z" || e.shiftKey || !(e.metaKey || e.ctrlKey)) return
+      if (!untouchedSinceSwitch()) return
+      e.preventDefault()
+      e.stopPropagation()
+      undoSwitch()
+    }
+    window.addEventListener("keydown", key, true)
+    return () => window.removeEventListener("keydown", key, true)
+  })
 
   const promptForLink = (current: string) => dialogs.prompt({ title: current ? "Edit link" : "Add a link", initial: current, confirmLabel: "Save", hint: "Leave empty to remove the link" }).then((v) => (v === null ? null : v))
 
