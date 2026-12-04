@@ -28,3 +28,4 @@ ui-debug.log
 firestore-debug.log
 *-debug.log
 functions/lib/
+functions/.yarn/
