@@ -25,3 +25,6 @@ firestore-debug.log
 storage-debug.log
 ui-debug.log
 .claude/settings.local.json
+firestore-debug.log
+*-debug.log
+functions/lib/

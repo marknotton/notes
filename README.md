@@ -22,6 +22,25 @@ yarn build        # type-check and build
 
 Rust tests: `cargo test --manifest-path src-tauri/Cargo.toml`.
 
+### Firebase
+
+Without Firebase config the app runs fully on the device, signed out. To turn on accounts and sync, copy `.env.example` to `.env.local` and fill in the `VITE_FIREBASE_*` values from your Firebase web app.
+
+```bash
+yarn --cwd functions install
+yarn test:rules                         # security rules tests (Firestore emulator, needs Java)
+yarn --cwd functions test               # Cloud Functions unit tests
+firebase emulators:start                # local Auth, Firestore, Functions and Storage
+firebase deploy --only firestore,storage,functions
+```
+
+Set `VITE_FIREBASE_EMULATORS=1` to point the app at the emulators.
+
+## Docs
+
+- [How sync works](docs/SYNC.md): local first storage, merging, conflicts and losing access
+- [Security model](docs/SECURITY.md): who can see what, and what can't be taken back
+
 ## Stack
 
 Tauri v2 (Rust shell) · React 19 · TypeScript (strict) · Vite · Yarn 4 · plain CSS with custom-property tokens. No UI framework.

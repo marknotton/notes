@@ -1,0 +1,19 @@
+rules_version = '2';
+
+// Attachments live at notes/{noteId}/{file}. Anyone who can read the note can
+// read and add its files (20 MB each); only the note's owner can delete them.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function note(noteId) { return firestore.get(/databases/(default)/documents/notes/$(noteId)).data; }
+
+    match /notes/{noteId}/{file} {
+      allow read: if request.auth != null && request.auth.uid in note(noteId).readers;
+      allow create: if request.auth != null && request.auth.uid in note(noteId).readers
+        && request.resource.size < 20 * 1024 * 1024;
+      allow delete: if request.auth != null && note(noteId).ownerUid == request.auth.uid;
+    }
+    match /{all=**} {
+      allow read, write: if false;
+    }
+  }
+}

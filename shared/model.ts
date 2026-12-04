@@ -95,7 +95,7 @@ export interface Note {
   conflictOf: string | null
 }
 
-export const MAX_GROUPS_PER_NOTE = 10
+export const MAX_GROUPS_PER_NOTE = 5
 export const RECENT_OPS = 20
 
 export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now()): Note {

@@ -12,8 +12,15 @@ import { listenFor, listenForQuit, listenForShare, quitApp, setUnsavedGuard, typ
 import { useAppearance } from "./lib/theme"
 import { setUpdateGuard } from "./lib/updates"
 import { backgroundCss } from "./lib/backgrounds"
-import { NoteStore, uuid } from "./lib/store/noteStore"
+import { uuid } from "./lib/store/noteStore"
 import { Board, type BoardHooks } from "./notes/Board"
+import { AccountPanel } from "./account/AccountPanel"
+import { SignInDialog } from "./account/SignInDialog"
+import { SyncChip, syncText } from "./account/SyncChip"
+import { useSession } from "./account/useSession"
+import { useAuth } from "./lib/auth"
+import { firebaseConfigured } from "./lib/firebase"
+import type { SettingsTab } from "./components/SettingsDialog"
 import { newNote, type Note } from "../shared/model"
 import { textToRich } from "../shared/text"
 
@@ -21,21 +28,16 @@ export default function App() {
   const { settings, update } = useAppSettings()
   useAppearance(settings)
   const dialogs = useDialogs()
-  const [showSettings, setShowSettings] = useState(false)
+  const [showSettings, setShowSettings] = useState<false | string>(false)
+  const [showSignIn, setShowSignIn] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [store, setStore] = useState<NoteStore | null>(null)
+  const { user, ready } = useAuth()
+  const { store, engine, signOutHere, forget } = useSession(user, ready, dialogs)
   const [openRequest, setOpenRequest] = useState<{ note: Note, isNew: boolean } | null>(null)
 
-  useEffect(() => {
-    let live = true
-    let s: NoteStore | null = null
-    void NoteStore.open("local", null).then((x) => { if (live) { s = x; setStore(x) } else x.close() })
-    return () => { live = false; s?.close() }
-  }, [])
-
   useEffect(() => listenForCommands(), [])
-  useEffect(() => listenFor("menu:settings", () => setShowSettings(true)), [])
+  useEffect(() => listenFor("menu:settings", () => setShowSettings("appearance")), [])
   useEffect(() => listenFor("menu:about", () => setShowAbout(true)), [])
   useEffect(() => listenFor("menu:updates", () => setShowAbout(true)), [])
 
@@ -64,18 +66,34 @@ export default function App() {
   useEffect(() => setUpdateGuard(() => settle("update Notes")), [settle])
 
   useCommands((cmd) => {
-    if (cmd === "settings") { setShowSettings(true); return true }
+    if (cmd === "settings") { setShowSettings("appearance"); return true }
+    if (cmd === "refresh") { if (engine) void engine.refresh(); else void store?.reloadAll(); return true }
     return false
   })
 
+  const initial = (user?.displayName || user?.email || "?").slice(0, 1).toUpperCase()
   const hooks: BoardHooks = useMemo(() => ({
     brand: <button className="brand" onClick={() => setShowAbout(true)} title="About Notes"><Logo size={26} /> <span className="brand__label">Notes</span></button>,
-    topRight: <button className="btn btn--icon" aria-label="Settings" title="Settings (⌘,)" onClick={() => setShowSettings(true)}><IconGear /></button>,
+    topRight: (
+      <>
+        {engine && <SyncChip engine={engine} />}
+        <button className="btn btn--icon" aria-label="Settings" title="Settings (⌘,)" onClick={() => setShowSettings("appearance")}><IconGear /></button>
+        {firebaseConfigured && (user
+          ? <button className="avatar account-button" title={`Account: ${user.email ?? ""}`} onClick={() => setShowSettings("account")}>
+              {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : initial}
+            </button>
+          : <button className="btn btn--primary btn--sm" onClick={() => setShowSignIn(true)}>Sign in</button>)}
+      </>
+    ),
     groups: [],
     isUnlocked: () => true,
     unlock: async () => true,
-    syncLabel: () => "Saved on this device"
-  }), [])
+    syncLabel: (pending: boolean) => engine ? syncText(engine.getStatus(), pending ? 1 : 0) : "Saved on this device"
+  }), [engine, user, initial])
+
+  const extraTabs: SettingsTab[] = user
+    ? [{ id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> }]
+    : []
 
   if (!settings || !store) return null
   const wallpaper = backgroundCss(settings.wallpaper)
@@ -83,10 +101,11 @@ export default function App() {
   return (
     <div className="app" style={wallpaper.backgroundImage ? { backgroundImage: wallpaper.backgroundImage, backgroundSize: wallpaper.backgroundSize ?? "auto" } : undefined}>
       <AppBar />
-      <Board store={store} settings={settings} update={update} dialogs={dialogs} onDirty={setDirty} hooks={hooks}
+      <Board key={store.scope} store={store} settings={settings} update={update} dialogs={dialogs} onDirty={setDirty} hooks={hooks}
         openRequest={openRequest} clearOpenRequest={() => setOpenRequest(null)} />
 
-      {showSettings && <SettingsDialog settings={settings} update={update} onClose={() => setShowSettings(false)} />}
+      {showSettings && <SettingsDialog settings={settings} update={update} onClose={() => setShowSettings(false)} extraTabs={extraTabs} initialTab={showSettings} />}
+      {showSignIn && <SignInDialog onClose={() => setShowSignIn(false)} />}
       {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
       {dialogs.node}
       <UpdateNotice />
