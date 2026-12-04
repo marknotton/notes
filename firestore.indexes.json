@@ -29,16 +29,6 @@
       ]
     },
     {
-      "collectionGroup": "webhooks",
-      "queryScope": "COLLECTION",
-      "fields": [
-        {
-          "fieldPath": "active",
-          "order": "ASCENDING"
-        }
-      ]
-    },
-    {
       "collectionGroup": "invites",
       "queryScope": "COLLECTION",
       "fields": [
