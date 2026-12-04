@@ -1,0 +1,19 @@
+# CLAUDE.md
+
+Working notes and gotchas for this repo. Keep them short and true.
+
+## Conventions
+- British English (colour, optimise, licence), sentence case, plain friendly UI copy.
+- Commit and push straight to `main`. No branches or PRs.
+- Push with the personal `marknotton` GitHub account (`gh auth switch -u marknotton`), never `marknotton-yello`. Repo-local git identity uses the GitHub noreply address.
+- Plain CSS with tokens in `src/styles.css`. No Tailwind, UI kits or component libraries. Icons are inline SVG components in `src/icons.tsx` (16px, stroke=currentColor, 1.5 stroke).
+- Rust (`src-tauri/src/lib.rs`) only does file I/O for settings, native menus and OS events. Everything else is TypeScript.
+- All desktop/browser differences go through `src/lib/platform.ts`.
+
+## Gotchas
+- Without an Edit menu, copy/paste don't work in inputs on macOS. The menu also takes ⌘-shortcuts before the page, so undo/redo/select all go through `menu:command` → `src/lib/commands.ts`.
+- Quit is a custom menu item so the unsaved-changes guard gets a say (`set_unsaved` / `app:quit-requested`).
+- `window.prompt/confirm` don't work in Tauri's webview: use `useDialogs()`.
+- Deep-linkable pages (`/invite/`, `/auth/native/`) are real HTML entry points in `vite.config.ts`, so GitHub Pages serves them with a 200 on direct navigation and refresh. Use query strings (`/invite/?id=…`), never path params.
+- Tauri reads its version from `package.json`, but `src-tauri/Cargo.toml` has its own that must be bumped too (the release workflow does both).
+- New network origins must be added to the CSP in `src-tauri/tauri.conf.json`.

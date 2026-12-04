@@ -1,0 +1,22 @@
+import { describe, expect, it } from "vitest"
+import { DEFAULT_SETTINGS, sanitiseSettings } from "./settings"
+
+describe("sanitiseSettings", () => {
+  it("returns defaults for junk", () => {
+    expect(sanitiseSettings(null)).toEqual(DEFAULT_SETTINGS)
+    expect(sanitiseSettings("nope")).toEqual(DEFAULT_SETTINGS)
+  })
+  it("keeps valid values and clamps numbers", () => {
+    const s = sanitiseSettings({ theme: "dark", cardWidth: 9999, radius: -5, accent: "#ABCDEF", layout: "list" })
+    expect(s.theme).toBe("dark")
+    expect(s.cardWidth).toBe(420)
+    expect(s.radius).toBe(0)
+    expect(s.accent).toBe("#ABCDEF")
+    expect(s.layout).toBe("list")
+  })
+  it("drops invalid enums and accents", () => {
+    const s = sanitiseSettings({ theme: "purple", accent: "red" })
+    expect(s.theme).toBe("system")
+    expect(s.accent).toBeNull()
+  })
+})
