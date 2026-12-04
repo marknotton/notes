@@ -48,7 +48,7 @@ service cloud.firestore {
 
       allow update: if signedIn()
         && canAccess(resource.data)
-        && !changed().hasAny(["ownerUid", "readers", "createdAt"])
+        && !changed().hasAny(["ownerUid", "readers", "people", "createdAt"])
         && request.resource.data.rev == resource.data.rev + 1
         && request.resource.data.serverUpdatedAt == request.time
         && (

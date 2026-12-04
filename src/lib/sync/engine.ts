@@ -186,7 +186,7 @@ export class SyncEngine {
       if (!snap.exists()) {
         // Gone from the server (purged after its 30-day tombstone): nothing to send
         if (local.rev > 0) return null
-        const created: Note = { ...local, ownerUid: this.uid, readers: [this.uid], sharedWith: [], rev: 1, recentOps: [op.opId], updatedBy: this.uid }
+        const created: Note = { ...local, ownerUid: this.uid, readers: [this.uid], sharedWith: [], people: {}, rev: 1, recentOps: [op.opId], updatedBy: this.uid }
         tx.set(ref, toServer(created))
         return created
       }
@@ -205,6 +205,7 @@ export class SyncEngine {
         id: server.id,
         ownerUid: server.ownerUid,
         readers: server.readers,
+        people: server.people,
         createdAt: server.createdAt,
         // Only the owner can change who a note is shared with
         groupIds: isOwner ? next.groupIds : server.groupIds,

@@ -21,6 +21,11 @@ import { useSession } from "./account/useSession"
 import { useAuth } from "./lib/auth"
 import { firebaseConfigured } from "./lib/firebase"
 import type { SettingsTab } from "./components/SettingsDialog"
+import { useGroups } from "./groups/data"
+import { GroupsDialog } from "./groups/GroupsDialog"
+import { InvitesBanner } from "./groups/InvitesBanner"
+import { ShareDialog } from "./groups/ShareDialog"
+import { toast } from "./components/Toasts"
 import { newNote, type Note } from "../shared/model"
 import { textToRich } from "../shared/text"
 
@@ -34,7 +39,21 @@ export default function App() {
   const [dirty, setDirty] = useState(false)
   const { user, ready } = useAuth()
   const { store, engine, signOutHere, forget } = useSession(user, ready, dialogs)
+  const { groups, incoming, outgoing } = useGroups(user)
+  const [showGroups, setShowGroups] = useState(false)
+  const [sharing, setSharing] = useState<string | null>(null)
   const [openRequest, setOpenRequest] = useState<{ note: Note, isNew: boolean } | null>(null)
+
+  // /?invite=… from an invitation link: sign in first, then it shows as a banner
+  useEffect(() => {
+    if (!ready) return
+    const params = new URLSearchParams(location.search)
+    if (!params.has("invite")) return
+    history.replaceState(null, "", location.pathname)
+    if (!firebaseConfigured) return
+    if (!user) { setShowSignIn(true); toast("Sign in with the email address the invitation was sent to") }
+    else if (!user.emailVerified) toast("Verify your email address to see your invitation. Check your inbox")
+  }, [ready, user])
 
   useEffect(() => listenForCommands(), [])
   useEffect(() => listenFor("menu:settings", () => setShowSettings("appearance")), [])
@@ -85,11 +104,14 @@ export default function App() {
           : <button className="btn btn--primary btn--sm" onClick={() => setShowSignIn(true)}>Sign in</button>)}
       </>
     ),
-    groups: [],
+    groups: groups.map((g) => ({ id: g.id, name: g.name })),
+    onManageGroups: user ? () => setShowGroups(true) : undefined,
+    onShare: user ? (n: Note) => setSharing(n.id) : undefined,
+    banner: <InvitesBanner invites={incoming} onAccepted={() => void engine?.refresh()} />,
     isUnlocked: () => true,
     unlock: async () => true,
     syncLabel: (pending: boolean) => engine ? syncText(engine.getStatus(), pending ? 1 : 0) : "Saved on this device"
-  }), [engine, user, initial])
+  }), [engine, user, initial, groups, incoming])
 
   const extraTabs: SettingsTab[] = user
     ? [{ id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> }]
@@ -106,6 +128,9 @@ export default function App() {
 
       {showSettings && <SettingsDialog settings={settings} update={update} onClose={() => setShowSettings(false)} extraTabs={extraTabs} initialTab={showSettings} />}
       {showSignIn && <SignInDialog onClose={() => setShowSignIn(false)} />}
+      {showGroups && user && <GroupsDialog user={user} groups={groups} outgoing={outgoing} dialogs={dialogs} onClose={() => setShowGroups(false)} />}
+      {sharing && user && <ShareDialog user={user} store={store} noteId={sharing} groups={groups} outgoing={outgoing} dialogs={dialogs}
+        onClose={() => setSharing(null)} onManageGroups={() => { setSharing(null); setShowGroups(true) }} />}
       {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
       {dialogs.node}
       <UpdateNotice />

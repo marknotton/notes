@@ -52,6 +52,9 @@ export interface LinkPreview {
   siteName?: string
 }
 
+/** Display details for someone a note or group is shared with */
+export interface Person { name: string, email: string, photoURL: string | null }
+
 export interface Cipher { v: 1, iv: string, ct: string, keyId: string }
 
 export interface Note {
@@ -81,6 +84,8 @@ export interface Note {
   links: LinkPreview[]
   groupIds: string[]
   sharedWith: string[]
+  /** Names of the people in sharedWith. Written by Cloud Functions */
+  people: Record<string, Person>
   /** Set by Cloud Functions only: owner + sharedWith + group members */
   readers: string[]
   /** Server revision, +1 per accepted write. 0 = never synced */
@@ -121,6 +126,7 @@ export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now(
     links: [],
     groupIds: [],
     sharedWith: [],
+    people: {},
     readers: [],
     rev: 0,
     recentOps: [],
@@ -153,6 +159,7 @@ export function normaliseNote(raw: Partial<Note> & { id: string }): Note {
   for (const k of ["labels", "groupIds", "sharedWith", "readers", "recentOps", "attachments", "links"] as const) {
     if (!Array.isArray(out[k])) (out as unknown as Record<string, unknown>)[k] = []
   }
+  if (!out.people || typeof out.people !== "object") out.people = {}
   return out
 }
 

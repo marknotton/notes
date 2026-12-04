@@ -68,7 +68,7 @@ describe("notes", () => {
 
   it("nobody but functions can change readers, owner or createdAt", async () => {
     const db = as(MARK)
-    for (const change of [{ readers: [MARK, SAM] }, { ownerUid: SAM }, { createdAt: 5 }]) {
+    for (const change of [{ readers: [MARK, SAM] }, { ownerUid: SAM }, { createdAt: 5 }, { people: { [SAM]: { name: "Sam" } } }]) {
       await assertFails(updateDoc(doc(db, "notes/private"), { ...change, rev: 2, serverUpdatedAt: serverTimestamp() }))
     }
   })
@@ -135,6 +135,14 @@ describe("groups", () => {
   it("creating starts with just you", async () => {
     await assertSucceeds(setDoc(doc(as(SAM), "groups/new"), { name: "Book club", ownerUid: SAM, memberUids: [SAM], members: { [SAM]: { name: "Sam" } } }))
     await assertFails(setDoc(doc(as(SAM), "groups/new2"), { name: "Sneaky", ownerUid: SAM, memberUids: [SAM, LIZZIE], members: {} }))
+  })
+})
+
+describe("invites for a note", () => {
+  it("only the note's owner can invite people to it", async () => {
+    const inv = { emailLower: "sam@example.com", type: "note", targetId: "shopping", status: "pending", createdAt: serverTimestamp(), expiresAt: Timestamp.fromMillis(Date.now() + 86_400_000) }
+    await assertSucceeds(setDoc(doc(as(MARK), "invites/n1"), { ...inv, inviterUid: MARK }))
+    await assertFails(setDoc(doc(as(LIZZIE), "invites/n2"), { ...inv, inviterUid: LIZZIE }))
   })
 })
 

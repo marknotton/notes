@@ -40,7 +40,9 @@ export async function refreshReaders(noteId: string): Promise<void> {
     const next = computeReaders(n.ownerUid, n.sharedWith ?? [], liveGroups, members)
     const prev: string[] = [...(n.readers ?? [])].sort()
     if (JSON.stringify(prev) === JSON.stringify(next) && liveGroups.length === groupIds.length) return
-    tx.update(ref, { readers: next, groupIds: liveGroups, serverUpdatedAt: FieldValue.serverTimestamp() })
+    // Dropping a deleted group is a content change devices must see, so it bumps rev
+    const dropped = liveGroups.length !== groupIds.length
+    tx.update(ref, { readers: next, groupIds: liveGroups, serverUpdatedAt: FieldValue.serverTimestamp(), ...(dropped ? { rev: FieldValue.increment(1) } : {}) })
     for (const u of prev.filter((x) => !next.includes(x))) {
       tx.set(db.doc(`users/${u}`), { aclVersion: FieldValue.increment(1) }, { merge: true })
     }
@@ -52,6 +54,16 @@ export async function refreshGroupNotes(groupId: string): Promise<number> {
   const snap = await db.collection("notes").where("groupIds", "array-contains", groupId).select().get()
   for (const d of snap.docs) await refreshReaders(d.id)
   return snap.size
+}
+
+/** Notes owned by people who left a group stay theirs, without the group */
+export async function untagLeavers(groupId: string, leavers: string[]): Promise<void> {
+  for (const uid of leavers) {
+    const snap = await db.collection("notes").where("ownerUid", "==", uid).where("groupIds", "array-contains", groupId).select().get()
+    for (const d of snap.docs) {
+      await d.ref.update({ groupIds: FieldValue.arrayRemove(groupId), rev: FieldValue.increment(1), serverUpdatedAt: FieldValue.serverTimestamp() })
+    }
+  }
 }
 
 export const sameSet = (a: string[] = [], b: string[] = []) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort())

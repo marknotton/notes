@@ -626,3 +626,19 @@ html:has(.page) body { overflow: auto; }
 .avatar--lg { width: 48px; height: 48px; font-size: var(--fs-lg); }
 .account-button { padding: 0; border-radius: 50%; }
 @media (max-width: 640px) { .sync__label { display: none; } }
+
+/* ── Groups and sharing ── */
+.groups { display: grid; grid-template-columns: 220px 1fr; gap: 20px; min-height: 340px; }
+.groups__list { display: grid; align-content: start; gap: 2px; border-right: 1px solid var(--border); padding-right: 12px; }
+.groups__name { font-size: var(--fs-lg); }
+.groups__actions { margin-top: 8px; }
+.people { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.people__row { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.people__row--pending { opacity: .75; }
+.people__name { flex: 1; display: grid; min-width: 0; }
+.people__name .text-3 { font-size: var(--fs-xs); overflow: hidden; text-overflow: ellipsis; }
+.share .menu__item[aria-pressed="true"] { color: var(--accent-ink); }
+.share__manage { justify-self: start; }
+.invites { margin-bottom: 12px; }
+.invite-box .row .input { flex: 1; }
+@media (max-width: 640px) { .groups { grid-template-columns: 1fr; } .groups__list { border-right: 0; padding-right: 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; } }

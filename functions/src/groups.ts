@@ -2,7 +2,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https"
 import { onDocumentWritten } from "firebase-functions/v2/firestore"
 import { z } from "zod"
 import { auth, db, FieldValue, Timestamp } from "./admin"
-import { refreshGroupNotes, refreshReaders, sameSet } from "./readers"
+import { refreshGroupNotes, refreshReaders, sameSet, untagLeavers } from "./readers"
 
 // ── Groups and invitations ────────────────────────────────────────────────────
 // Groups live in groups/{id} with memberUids. Invitations are separate
@@ -21,6 +21,7 @@ export const onGroupWritten = onDocumentWritten({ document: "groups/{groupId}", 
     const batch = db.batch()
     for (const u of removed) batch.set(db.doc(`users/${u}`), { aclVersion: FieldValue.increment(1) }, { merge: true })
     await batch.commit()
+    if (after) await untagLeavers(event.params.groupId, removed)
   }
   await refreshGroupNotes(event.params.groupId)
   // A deleted group's pending invitations go too
