@@ -1,0 +1,159 @@
+// ── The note model ────────────────────────────────────────────────────────────
+// Shared by the app (src/) and Cloud Functions (functions/), so the API and
+// the sync engine agree on shapes and merge rules. Keep this file free of
+// browser and Node APIs.
+
+export type NoteType = "text" | "checklist"
+/** none: normal. locked: hidden behind a PIN in the app only (NOT encrypted). encrypted: AES-GCM on device */
+export type Sensitivity = "none" | "locked" | "encrypted"
+
+/** A Tiptap/ProseMirror JSON node. Kept loose here on purpose */
+export interface RichNode {
+  type: string
+  attrs?: Record<string, unknown>
+  content?: RichNode[]
+  marks?: { type: string, attrs?: Record<string, unknown> }[]
+  text?: string
+}
+
+export interface ChecklistItem {
+  id: string
+  text: string
+  done: boolean
+  /** 0 (top level) to 2 */
+  indent: number
+  /** Sort key: items sort by pos ascending. Reordering picks a value between neighbours */
+  pos: number
+  remindAt: number | null
+  /**
+   * Tombstone. Deleted items stay in the array (marked, no text) so a
+   * three-way merge can't bring them back from another device's copy.
+   */
+  deleted?: boolean
+}
+
+export interface Attachment {
+  id: string
+  name: string
+  mime: string
+  size: number
+  /** Firebase Storage path, once uploaded */
+  path: string | null
+  /** Image dimensions, when known */
+  width?: number
+  height?: number
+}
+
+export interface LinkPreview {
+  url: string
+  title?: string
+  description?: string
+  image?: string
+  siteName?: string
+}
+
+export interface Cipher { v: 1, iv: string, ct: string, keyId: string }
+
+export interface Note {
+  id: string
+  /** null while the note only exists on a signed-out device */
+  ownerUid: string | null
+  type: NoteType
+  title: string
+  body: RichNode | null
+  /** Plain text of body, kept in step for search and previews */
+  bodyText: string
+  items: ChecklistItem[]
+  colour: string
+  /** Pattern id, gradient id or image URL */
+  background: string | null
+  labels: string[]
+  pinned: boolean
+  archived: boolean
+  /** In the bin since (ms). Purged after 30 days */
+  trashedAt: number | null
+  /** Deleted for good: a tombstone that tells other devices */
+  deletedAt: number | null
+  sensitivity: Sensitivity
+  cipher: Cipher | null
+  reminderAt: number | null
+  attachments: Attachment[]
+  links: LinkPreview[]
+  groupIds: string[]
+  sharedWith: string[]
+  /** Set by Cloud Functions only: owner + sharedWith + group members */
+  readers: string[]
+  /** Server revision, +1 per accepted write. 0 = never synced */
+  rev: number
+  /** Opaque ids of recent writes, so a retried write is applied only once */
+  recentOps: string[]
+  /** For display only. Never used to order conflicting edits */
+  createdAt: number
+  updatedAt: number
+  updatedBy: string | null
+  /** When this note is a conflict copy, the note it came from */
+  conflictOf: string | null
+}
+
+export const MAX_GROUPS_PER_NOTE = 10
+export const RECENT_OPS = 20
+
+export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now()): Note {
+  return {
+    id,
+    ownerUid: null,
+    type: "text",
+    title: "",
+    body: null,
+    bodyText: "",
+    items: [],
+    colour: "default",
+    background: null,
+    labels: [],
+    pinned: false,
+    archived: false,
+    trashedAt: null,
+    deletedAt: null,
+    sensitivity: "none",
+    cipher: null,
+    reminderAt: null,
+    attachments: [],
+    links: [],
+    groupIds: [],
+    sharedWith: [],
+    readers: [],
+    rev: 0,
+    recentOps: [],
+    createdAt: now,
+    updatedAt: now,
+    updatedBy: null,
+    conflictOf: null,
+    ...partial
+  }
+}
+
+/** Fields a writer is allowed to change through content edits */
+export const CONTENT_FIELDS = [
+  "type", "title", "body", "bodyText", "items", "colour", "background", "labels",
+  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher",
+  "reminderAt", "attachments", "links", "conflictOf"
+] as const
+/** Fields only the owner may change */
+export const OWNER_FIELDS = ["groupIds", "sharedWith"] as const
+
+/** Live checklist items in display order (tombstones dropped) */
+export const liveItems = (items: ChecklistItem[]) =>
+  items.filter((i) => !i.deleted).sort((a, b) => a.pos - b.pos)
+
+/** Fills any missing fields (older documents, partial API payloads) */
+export function normaliseNote(raw: Partial<Note> & { id: string }): Note {
+  const n = newNote(raw.id, {}, raw.createdAt ?? 0)
+  const out = { ...n, ...raw } as Note
+  out.items = Array.isArray(out.items) ? out.items.map((i, idx) => ({ id: String(i.id), text: String(i.text ?? ""), done: !!i.done, indent: clampIndent(i.indent), pos: typeof i.pos === "number" ? i.pos : idx, remindAt: i.remindAt ?? null, ...(i.deleted ? { deleted: true } : {}) })) : []
+  for (const k of ["labels", "groupIds", "sharedWith", "readers", "recentOps", "attachments", "links"] as const) {
+    if (!Array.isArray(out[k])) (out as unknown as Record<string, unknown>)[k] = []
+  }
+  return out
+}
+
+export const clampIndent = (n: unknown) => Math.max(0, Math.min(2, typeof n === "number" ? Math.round(n) : 0))

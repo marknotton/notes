@@ -1,0 +1,61 @@
+import type { ReactNode } from "react"
+import { IconArchive, IconBell, IconLabel, IconText, IconTrash, IconUsers, IconPencil, IconFolder } from "../icons"
+import type { View } from "./view"
+
+// ── Navigation ────────────────────────────────────────────────────────────────
+
+export interface GroupNav { id: string, name: string }
+
+interface Props {
+  view: View
+  setView: (v: View) => void
+  labels: string[]
+  groups: GroupNav[]
+  counts: { notes: number, reminders: number, archive: number, trash: number }
+  collapsed: boolean
+  mobileOpen: boolean
+  onCloseMobile: () => void
+  onEditLabels: () => void
+  onManageGroups?: () => void
+  footer?: ReactNode
+}
+
+const eq = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b)
+
+export function Sidebar({ view, setView, labels, groups, counts, collapsed, mobileOpen, onCloseMobile, onEditLabels, onManageGroups, footer }: Props) {
+  const go = (v: View) => { setView(v); onCloseMobile() }
+  const item = (v: View, icon: ReactNode, label: string, count?: number) => (
+    <button key={label} className={`nav${eq(view, v) ? " is-active" : ""}`} onClick={() => go(v)} title={label} aria-current={eq(view, v) ? "page" : undefined}>
+      {icon}<span className="nav__label">{label}</span>{!!count && <span className="nav__count">{count}</span>}
+    </button>
+  )
+  return (
+    <>
+      {mobileOpen && <div className="scrim" onClick={onCloseMobile} />}
+      <nav className={`sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-open" : ""}`} aria-label="Notes">
+        {item({ kind: "notes" }, <IconText />, "Notes")}
+        {item({ kind: "reminders" }, <IconBell />, "Reminders", counts.reminders)}
+
+        {(groups.length > 0 || onManageGroups) && (
+          <div className="sidebar__heading">
+            <span className="panel__label">Groups</span>
+            {onManageGroups && <button className="btn btn--icon btn--sm" aria-label="Manage groups" title="Manage groups" onClick={onManageGroups}><IconPencil /></button>}
+          </div>
+        )}
+        {groups.map((g) => item({ kind: "group", groupId: g.id }, <IconUsers />, g.name))}
+        {groups.length > 0 && item({ kind: "shared" }, <IconFolder />, "All shared")}
+
+        <div className="sidebar__heading">
+          <span className="panel__label">Labels</span>
+          <button className="btn btn--icon btn--sm" aria-label="Edit labels" title="Edit labels" onClick={onEditLabels}><IconPencil /></button>
+        </div>
+        {labels.map((l) => item({ kind: "label", label: l }, <IconLabel />, l))}
+
+        <div style={{ height: 10 }} />
+        {item({ kind: "archive" }, <IconArchive />, "Archive")}
+        {item({ kind: "trash" }, <IconTrash />, "Bin", counts.trash)}
+        {footer && <div className="sidebar__more">{footer}</div>}
+      </nav>
+    </>
+  )
+}

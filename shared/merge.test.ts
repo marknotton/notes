@@ -1,0 +1,114 @@
+import { describe, expect, it } from "vitest"
+import { mergeNotes, mergeItems, mergeSet } from "./merge"
+import { newNote, type ChecklistItem, type Note } from "./model"
+import { noteToMarkdown, richToText, searchScore, searchTerms, textToRich } from "./text"
+
+const base = (p: Partial<Note> = {}) => newNote("n1", { rev: 3, ...p }, 0)
+const item = (id: string, p: Partial<ChecklistItem> = {}): ChecklistItem => ({ id, text: id, done: false, indent: 0, pos: 0, remindAt: null, ...p })
+
+describe("mergeNotes", () => {
+  it("takes each side's independent changes", () => {
+    const b = base({ title: "Shopping", colour: "default", pinned: false })
+    const l = { ...b, title: "Weekly shop" }
+    const r = { ...b, colour: "mint", pinned: true }
+    const { merged, bodyConflict } = mergeNotes(b, l, r)
+    expect(merged.title).toBe("Weekly shop")
+    expect(merged.colour).toBe("mint")
+    expect(merged.pinned).toBe(true)
+    expect(bodyConflict).toBe(false)
+  })
+
+  it("lets the write being applied win when both change the same field", () => {
+    const b = base({ title: "A" })
+    const { merged } = mergeNotes(b, { ...b, title: "Local" }, { ...b, title: "Remote" })
+    expect(merged.title).toBe("Local")
+  })
+
+  it("flags a body conflict and keeps the remote body", () => {
+    const b = base({ body: textToRich("one"), bodyText: "one" })
+    const l = { ...b, body: textToRich("local"), bodyText: "local" }
+    const r = { ...b, body: textToRich("remote"), bodyText: "remote" }
+    const { merged, bodyConflict } = mergeNotes(b, l, r)
+    expect(bodyConflict).toBe(true)
+    expect(merged.bodyText).toBe("remote")
+  })
+
+  it("isn't a conflict when both made the same body edit", () => {
+    const b = base({ body: textToRich("one") })
+    const same = textToRich("two")
+    expect(mergeNotes(b, { ...b, body: same }, { ...b, body: same }).bodyConflict).toBe(false)
+  })
+
+  it("takes a one-sided body edit", () => {
+    const b = base({ body: textToRich("one"), bodyText: "one" })
+    const { merged } = mergeNotes(b, { ...b, body: textToRich("two"), bodyText: "two" }, { ...b, title: "x" })
+    expect(merged.bodyText).toBe("two")
+    expect(merged.title).toBe("x")
+  })
+
+  it("never resurrects a deleted note", () => {
+    const b = base()
+    const { merged } = mergeNotes(b, { ...b, title: "edited" }, { ...b, deletedAt: 5 })
+    expect(merged.deletedAt).toBe(5)
+  })
+})
+
+describe("mergeItems", () => {
+  it("merges different items edited on each side", () => {
+    const b = [item("a"), item("b", { pos: 1 })]
+    const l = [item("a", { done: true }), item("b", { pos: 1 })]
+    const r = [item("a"), item("b", { pos: 1, text: "bread" })]
+    const out = mergeItems(b, l, r)
+    expect(out.find((i) => i.id === "a")!.done).toBe(true)
+    expect(out.find((i) => i.id === "b")!.text).toBe("bread")
+  })
+
+  it("keeps a tombstone even when the other side edited the item", () => {
+    const b = [item("a")]
+    const l = [{ ...item("a"), deleted: true, text: "" }]
+    const r = [item("a", { text: "milk (2)" })]
+    const out = mergeItems(b, l, r)
+    expect(out).toHaveLength(1)
+    expect(out[0].deleted).toBe(true)
+  })
+
+  it("doesn't resurrect from an older copy that still has the item", () => {
+    const b = [item("a"), item("b")]
+    const remote = [item("a"), { ...item("b"), deleted: true }]
+    const local = [item("a", { done: true }), item("b")]
+    const out = mergeItems(b, local, remote)
+    expect(out.find((i) => i.id === "b")!.deleted).toBe(true)
+  })
+
+  it("keeps items added on both sides", () => {
+    const out = mergeItems([], [item("x")], [item("y", { pos: 1 })])
+    expect(out.map((i) => i.id).sort()).toEqual(["x", "y"])
+  })
+})
+
+describe("mergeSet", () => {
+  it("unions additions and honours removals", () => {
+    expect(mergeSet(["a", "b"], ["a", "c"], ["a", "b", "d"]).sort()).toEqual(["a", "c", "d"])
+  })
+})
+
+describe("text helpers", () => {
+  it("turns rich text into plain text and markdown", () => {
+    const doc = { type: "doc", content: [
+      { type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "Hello" }] },
+      { type: "paragraph", content: [{ type: "text", text: "bold", marks: [{ type: "bold" }] }, { type: "text", text: " world" }] },
+      { type: "bulletList", content: [{ type: "listItem", content: [{ type: "paragraph", content: [{ type: "text", text: "one" }] }] }] }
+    ] }
+    expect(richToText(doc)).toBe("Hello\nbold world\none")
+    const n = newNote("x", { title: "T", body: doc, items: [item("a", { text: "milk", done: true })] })
+    expect(noteToMarkdown(n)).toBe("# T\n\n## Hello\n**bold** world\n- one\n\n- [x] milk")
+  })
+
+  it("searches every word, accent-insensitive, ranking title hits", () => {
+    const n = newNote("x", { title: "Café plans", bodyText: "Book a table for Friday" })
+    expect(searchScore(n, searchTerms("cafe friday"))).toBe(4)
+    expect(searchScore(n, searchTerms("cafe sunday"))).toBe(0)
+    expect(searchScore(n, searchTerms('"a table"'))).toBe(1)
+    expect(searchScore({ ...n, sensitivity: "encrypted" }, searchTerms("cafe"))).toBe(0)
+  })
+})

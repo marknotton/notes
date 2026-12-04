@@ -1,0 +1,288 @@
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import type { Note } from "../../shared/model"
+import { IconArchive, IconCheckbox, IconFilter, IconGrid, IconList, IconMasonry, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconRows, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
+import { NOTE_COLOURS, colourLabel, colourVar } from "../lib/backgrounds"
+import { useCommands } from "../lib/commands"
+import type { AppSettings } from "../lib/settings"
+import type { NoteStore } from "../lib/store/noteStore"
+import { scheduleReminders } from "../lib/reminders"
+import { Popover, usePopover } from "../components/Popover"
+import { toast } from "../components/Toasts"
+import type { useDialogs } from "../components/Dialogs"
+import { ColourPicker } from "./pickers"
+import { NoteCard, type CardActions } from "./NoteCard"
+import { NoteEditor } from "./NoteEditor"
+import { NoteGrid } from "./NoteGrid"
+import { Sidebar, type GroupNav } from "./Sidebar"
+import { LabelsDialog } from "./LabelsDialog"
+import { NO_FILTERS, allLabels, filterNotes, sections, type Filters, type View } from "./view"
+import { newNote } from "../../shared/model"
+import { uuid } from "../lib/store/noteStore"
+
+// ── The board: sidebar, search, cards and the editor ─────────────────────────
+
+export interface BoardHooks {
+  /** Rendered at the right of the top bar: sync status, account */
+  topRight: ReactNode
+  brand: ReactNode
+  sidebarFooter?: ReactNode
+  groups: GroupNav[]
+  onManageGroups?: () => void
+  onShare?: (n: Note) => void
+  onSensitivity?: (n: Note, set: (p: Partial<Note>) => void) => void
+  /** Whether a sensitive note is currently unlocked on this device */
+  isUnlocked: (n: Note) => boolean
+  /** Asks to unlock before opening a sensitive note. Resolves true when unlocked */
+  unlock: (n: Note) => Promise<boolean>
+  syncLabel: (pending: boolean) => string
+  banner?: ReactNode
+}
+
+interface Props {
+  store: NoteStore
+  settings: AppSettings
+  update: (p: Partial<AppSettings>) => void
+  dialogs: ReturnType<typeof useDialogs>
+  onDirty: (d: boolean) => void
+  hooks: BoardHooks
+  /** Opens a note created elsewhere (shared content, deep link) */
+  openRequest: { note: Note, isNew: boolean } | null
+  clearOpenRequest: () => void
+}
+
+export function Board({ store, settings, update, dialogs, onDirty, hooks, openRequest, clearOpenRequest }: Props) {
+  const notes = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const [view, setView] = useState<View>({ kind: "notes" })
+  const [query, setQuery] = useState("")
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [editing, setEditing] = useState<{ note: Note, isNew: boolean } | null>(null)
+  const [mobileNav, setMobileNav] = useState(false)
+  const [showLabels, setShowLabels] = useState(false)
+  const searchRef = useRef<HTMLInputElement>(null)
+  const colourPop = usePopover()
+  const [colourFor, setColourFor] = useState<Note[] | null>(null)
+  const filterPop = usePopover()
+
+  const groupName = useCallback((id: string) => hooks.groups.find((g) => g.id === id)?.name ?? "Group", [hooks.groups])
+  const groupNames = useCallback((ids: string[]) => ids.map(groupName), [groupName])
+  const labels = useMemo(() => allLabels(notes), [notes])
+  const shown = useMemo(() => filterNotes(notes, view, query, filters, store.uid), [notes, view, query, filters, store.uid])
+  const secs = useMemo(() => sections(shown, view, settings.groupBy, groupName), [shown, view, settings.groupBy, groupName])
+  const counts = useMemo(() => ({
+    notes: notes.filter((n) => !n.trashedAt && !n.archived).length,
+    reminders: notes.filter((n) => !n.trashedAt && (n.reminderAt ?? 0) > Date.now()).length,
+    archive: notes.filter((n) => n.archived && !n.trashedAt).length,
+    trash: notes.filter((n) => n.trashedAt).length
+  }), [notes])
+
+  useEffect(() => { scheduleReminders(notes) }, [notes])
+  useEffect(() => { void store.purgeTrash(30 * 86_400_000) }, [store])
+  useEffect(() => { if (openRequest) { setEditing(openRequest); clearOpenRequest() } }, [openRequest, clearOpenRequest])
+  useEffect(() => { if (view.kind === "label" && !labels.includes(view.label)) setView({ kind: "notes" }) }, [labels, view])
+
+  const openNote = useCallback(async (n: Note) => {
+    if (n.sensitivity !== "none" && !hooks.isUnlocked(n) && !await hooks.unlock(n)) return
+    setEditing({ note: store.get(n.id) ?? n, isNew: false })
+  }, [hooks, store])
+
+  const startNew = useCallback((type: Note["type"]) => {
+    const base: Partial<Note> = { type, ownerUid: store.uid }
+    if (view.kind === "label") base.labels = [view.label]
+    if (view.kind === "group") base.groupIds = [view.groupId]
+    if (type === "checklist") base.items = [{ id: uuid(), text: "", done: false, indent: 0, pos: 0, remindAt: null }]
+    setEditing({ note: newNote(uuid(), base), isNew: true })
+  }, [store.uid, view])
+
+  const withUndo = (text: string, undo: () => void) => toast(text, { action: { label: "Undo", run: undo } })
+
+  const actions: CardActions = useMemo(() => ({
+    open: (n) => void openNote(n),
+    pin: (n) => void store.update(n.id, { pinned: !n.pinned }),
+    archive: (n) => {
+      void store.update(n.id, { archived: !n.archived, pinned: false })
+      withUndo(n.archived ? "Restored from archive" : "Archived", () => void store.update(n.id, { archived: n.archived, pinned: n.pinned }))
+    },
+    trash: (n) => { void store.trash(n.id); withUndo("Moved to bin", () => void store.restore(n.id)) },
+    restore: (n) => { void store.restore(n.id); toast("Restored") },
+    purge: async (n) => {
+      if (await dialogs.confirm({ title: "Delete this note for good?", body: "It will be removed from all your devices. This can't be undone.", confirmLabel: "Delete", danger: true })) void store.purge(n.id)
+    },
+    colour: (n, anchor) => { setColourFor([n]); colourPop.open(anchor) },
+    toggleItem: (n, itemId) => void store.update(n.id, (cur) => ({ items: cur.items.map((i) => (i.id === itemId ? { ...i, done: !i.done } : i)) })),
+    select: (n) => setSelected((s) => { const x = new Set(s); if (x.has(n.id)) x.delete(n.id); else x.add(n.id); return x })
+  }), [openNote, store, dialogs]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const sel = [...selected].map((id) => store.get(id)).filter((n): n is Note => !!n)
+  const bulk = async (patch: Partial<Note> | ((n: Note) => Partial<Note>), msg: string) => {
+    await store.updateMany(sel.map((n) => n.id), patch)
+    toast(msg)
+    setSelected(new Set())
+  }
+
+  useCommands((cmd) => {
+    if (editing) return false
+    if (cmd === "newNote") { startNew("text"); return true }
+    if (cmd === "newList") { startNew("checklist"); return true }
+    if (cmd === "search") { searchRef.current?.focus(); return true }
+    if (cmd === "toggleSidebar") { update({ sidebarOpen: !settings.sidebarOpen }); return true }
+    if (cmd === "cycleLayout") { update({ layout: settings.layout === "masonry" ? "grid" : settings.layout === "grid" ? "list" : "masonry" }); return true }
+    if (cmd === "toggleTheme") { update({ theme: document.documentElement.matches("[data-theme=dark]") || (settings.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches) ? "light" : "dark" }); return true }
+    if (cmd === "selectAll" && !document.activeElement?.matches("input, textarea, [contenteditable]")) { setSelected(new Set(shown.map((n) => n.id))); return true }
+    return false
+  })
+
+  // Escape clears the selection; "/" focuses search (when not typing)
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (editing || (e.target as HTMLElement).matches("input, textarea, [contenteditable], [contenteditable] *")) return
+      if (e.key === "Escape" && selected.size) setSelected(new Set())
+      if (e.key === "/") { e.preventDefault(); searchRef.current?.focus() }
+      if (e.key === "c" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); startNew("text") }
+      if (e.key === "l" && !e.metaKey && !e.ctrlKey) { e.preventDefault(); startNew("checklist") }
+    }
+    window.addEventListener("keydown", key)
+    return () => window.removeEventListener("keydown", key)
+  }, [editing, selected, startNew])
+
+  const viewTitle = view.kind === "notes" ? null : view.kind === "label" ? view.label : view.kind === "group" ? groupName(view.groupId) : { reminders: "Reminders", archive: "Archive", trash: "Bin", shared: "Shared with others" }[view.kind]
+  const filtering = filters.colour || filters.type || filters.hasAttachments || filters.hasLinks
+
+  return (
+    <>
+      <header className="topbar">
+        <button className="btn btn--icon" aria-label="Menu" title="Show or hide the sidebar" onClick={() => (matchMedia("(max-width: 760px)").matches ? setMobileNav(true) : update({ sidebarOpen: !settings.sidebarOpen }))}><IconMenu /></button>
+        {hooks.brand}
+        <div className="search">
+          <IconSearch className="search__icon" />
+          <input ref={searchRef} className="search__input" type="search" placeholder="Search notes" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search notes"
+            onKeyDown={(e) => { if (e.key === "Escape") { setQuery(""); e.currentTarget.blur() } }} />
+          {query && <button className="btn btn--icon btn--sm search__clear" aria-label="Clear search" onClick={() => setQuery("")}><IconX /></button>}
+        </div>
+        <div className="topbar__actions">
+          <button className={`btn btn--icon hide-mobile${filtering ? " is-active" : ""}`} aria-label="Filter" title="Filter" onClick={(e) => filterPop.open(e.currentTarget)}><IconFilter /></button>
+          <button className="btn btn--icon hide-mobile" aria-label="Change layout" title={`Layout: ${settings.layout} (⇧⌘G)`} onClick={() => update({ layout: settings.layout === "masonry" ? "grid" : settings.layout === "grid" ? "list" : "masonry" })}>
+            {settings.layout === "masonry" ? <IconMasonry /> : settings.layout === "grid" ? <IconGrid /> : <IconRows />}
+          </button>
+          {hooks.topRight}
+        </div>
+      </header>
+
+      <div className="app__body">
+        <Sidebar view={view} setView={(v) => { setView(v); setSelected(new Set()) }} labels={labels} groups={hooks.groups} counts={counts}
+          collapsed={!settings.sidebarOpen} mobileOpen={mobileNav} onCloseMobile={() => setMobileNav(false)}
+          onEditLabels={() => setShowLabels(true)} onManageGroups={hooks.onManageGroups} footer={hooks.sidebarFooter} />
+
+        <main className="app__main">
+          {hooks.banner}
+          {selected.size > 0 && (
+            <div className="selection">
+              <button className="btn btn--icon" aria-label="Clear selection" onClick={() => setSelected(new Set())}><IconX /></button>
+              <strong>{selected.size} selected</strong>
+              <span className="spacer" />
+              {view.kind === "trash" ? (
+                <>
+                  <button className="btn btn--ghost" onClick={() => void bulk({ trashedAt: null }, "Restored")}><IconRestore /> Restore</button>
+                  <button className="btn btn--ghost" onClick={async () => {
+                    if (await dialogs.confirm({ title: `Delete ${sel.length} notes for good?`, body: "This can't be undone.", danger: true, confirmLabel: "Delete" })) { for (const n of sel) await store.purge(n.id); setSelected(new Set()) }
+                  }}><IconTrash /> Delete for good</button>
+                </>
+              ) : (
+                <>
+                  <button className="btn btn--icon" title="Pin" aria-label="Pin" onClick={() => void bulk({ pinned: !sel.every((n) => n.pinned) }, "Updated")}><IconPin /></button>
+                  <button className="btn btn--icon" title="Colour" aria-label="Colour" onClick={(e) => { setColourFor(sel); colourPop.open(e.currentTarget) }}><IconPalette /></button>
+                  <button className="btn btn--icon" title={view.kind === "archive" ? "Restore" : "Archive"} aria-label="Archive" onClick={() => void bulk({ archived: view.kind !== "archive", pinned: false }, view.kind === "archive" ? "Restored" : "Archived")}>{view.kind === "archive" ? <IconUnarchive /> : <IconArchive />}</button>
+                  <button className="btn btn--icon" title="Move to bin" aria-label="Move to bin" onClick={() => void bulk({ trashedAt: Date.now(), pinned: false }, "Moved to bin")}><IconTrash /></button>
+                </>
+              )}
+            </div>
+          )}
+
+          {view.kind !== "trash" && view.kind !== "archive" && !query && (
+            <div className="composer">
+              <button className="composer__main" onClick={() => startNew("text")}><IconPlus /> Write a note…</button>
+              <button className="btn btn--icon" aria-label="New checklist" title="New checklist (L)" onClick={() => startNew("checklist")}><IconList /></button>
+              <button className="btn btn--icon" aria-label="New note" title="New note (C)" onClick={() => startNew("text")}><IconText /></button>
+            </div>
+          )}
+
+          {viewTitle && <h1 className="view-title">{viewTitle}</h1>}
+          {view.kind === "trash" && counts.trash > 0 && (
+            <div className="banner"><span>Notes in the bin are deleted after 30 days.</span><span className="spacer" />
+              <button className="btn btn--sm btn--secondary" onClick={async () => { if (await dialogs.confirm({ title: "Empty the bin?", body: "Every note in the bin will be deleted for good.", danger: true, confirmLabel: "Empty bin" })) void store.purgeTrash() }}>Empty bin</button>
+            </div>
+          )}
+
+          {secs.map((s) => (
+            <section key={s.key} className="board-section">
+              {s.title && <h2 className="board-section__title">{s.title}</h2>}
+              <NoteGrid notes={s.notes} layout={settings.layout} cardWidth={settings.cardWidth}
+                render={(n) => <NoteCard note={n} actions={actions} selected={selected.has(n.id)} selecting={selected.size > 0}
+                  pending={store.isPending(n.id)} unlocked={hooks.isUnlocked(n)} showMeta={settings.showCardMeta} groupNames={groupNames} />} />
+            </section>
+          ))}
+
+          {!shown.length && <Empty view={view} query={query} onNew={() => startNew("text")} />}
+        </main>
+      </div>
+
+      <button className="fab" aria-label="New note" onClick={() => startNew("text")}><IconPlus /></button>
+
+      {editing && (
+        <NoteEditor key={editing.note.id} store={store} note={editing.note} isNew={editing.isNew} autosave={settings.autosave} labels={labels}
+          dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={() => setEditing(null)} onDirty={onDirty} groupNames={groupNames}
+          onShare={hooks.onShare} onSensitivity={hooks.onSensitivity} />
+      )}
+
+      {colourPop.anchor && colourFor && (
+        <Popover anchor={colourPop.anchor} onClose={() => { colourPop.close(); setColourFor(null) }}>
+          <ColourPicker colour={colourFor.length === 1 ? store.get(colourFor[0].id)?.colour ?? "default" : "default"} background={colourFor.length === 1 ? store.get(colourFor[0].id)?.background ?? null : null}
+            onColour={(colour) => void store.updateMany(colourFor.map((n) => n.id), { colour })}
+            onBackground={(background) => void store.updateMany(colourFor.map((n) => n.id), { background })} />
+        </Popover>
+      )}
+
+      {filterPop.anchor && (
+        <Popover anchor={filterPop.anchor} onClose={filterPop.close} align="end">
+          <div className="menu__label">Type</div>
+          <div className="segmented" style={{ margin: "0 6px 6px" }}>
+            <button aria-pressed={!filters.type} onClick={() => setFilters({ ...filters, type: null })}>All</button>
+            <button aria-pressed={filters.type === "text"} onClick={() => setFilters({ ...filters, type: "text" })}><IconText /> Notes</button>
+            <button aria-pressed={filters.type === "checklist"} onClick={() => setFilters({ ...filters, type: "checklist" })}><IconCheckbox /> Lists</button>
+          </div>
+          <div className="menu__label">Colour</div>
+          <div className="swatches" style={{ padding: "0 8px 6px", maxWidth: 260 }}>
+            {NOTE_COLOURS.map((c) => <button key={c} className="swatch" title={colourLabel(c)} aria-label={colourLabel(c)} aria-pressed={filters.colour === c} style={{ "--sw": colourVar(c) } as React.CSSProperties} onClick={() => setFilters({ ...filters, colour: filters.colour === c ? null : c })} />)}
+          </div>
+          <label className="menu__item"><input type="checkbox" className="checkbox" checked={filters.hasAttachments} onChange={(e) => setFilters({ ...filters, hasAttachments: e.target.checked })} /> Has attachments</label>
+          <label className="menu__item"><input type="checkbox" className="checkbox" checked={filters.hasLinks} onChange={(e) => setFilters({ ...filters, hasLinks: e.target.checked })} /> Has links</label>
+          <div className="menu__sep" />
+          <div className="menu__label">Group by</div>
+          <div className="segmented" style={{ margin: "0 6px 6px", flexWrap: "wrap" }}>
+            {(["none", "label", "colour", "date", ...(hooks.groups.length ? ["group"] as const : [])] as const).map((g) => (
+              <button key={g} aria-pressed={settings.groupBy === g} onClick={() => update({ groupBy: g })}>{g === "none" ? "Nothing" : g[0].toUpperCase() + g.slice(1)}</button>
+            ))}
+          </div>
+          {filtering && <button className="menu__item" onClick={() => setFilters(NO_FILTERS)}><IconX /> Clear filters</button>}
+        </Popover>
+      )}
+
+      {showLabels && <LabelsDialog store={store} labels={labels} onClose={() => setShowLabels(false)} />}
+    </>
+  )
+}
+
+function Empty({ view, query, onNew }: { view: View, query: string, onNew: () => void }) {
+  if (query) return <div className="empty"><div className="empty__art"><IconSearch /></div><h2>Nothing matches “{query}”</h2><p>Try fewer words, or check the archive.</p></div>
+  if (view.kind === "trash") return <div className="empty"><div className="empty__art"><IconTrash /></div><h2>The bin is empty</h2></div>
+  if (view.kind === "archive") return <div className="empty"><div className="empty__art"><IconArchive /></div><h2>Nothing archived</h2><p>Archive notes to tuck them away without deleting them.</p></div>
+  if (view.kind === "reminders") return <div className="empty"><div className="empty__art"><IconCheckbox /></div><h2>No reminders</h2><p>Add a reminder to any note or checklist item.</p></div>
+  return (
+    <div className="empty">
+      <div className="empty__art"><IconText /></div>
+      <h2>Your notes will appear here</h2>
+      <p>Everything is saved on this device first, so it works offline.</p>
+      <button className="btn btn--primary" onClick={onNew}><IconPlus /> Write a note</button>
+    </div>
+  )
+}

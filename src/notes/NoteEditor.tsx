@@ -1,0 +1,263 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { contentDiffers, same } from "../../shared/merge"
+import { liveItems, type ChecklistItem, type Note, type RichNode } from "../../shared/model"
+import { noteToMarkdown, richToText, textToRich } from "../../shared/text"
+import { IconArchive, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPaperclip, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
+import { backgroundCss, colourVar } from "../lib/backgrounds"
+import { useCommands } from "../lib/commands"
+import { copyText, errorMessage } from "../lib/platform"
+import type { NoteStore } from "../lib/store/noteStore"
+import { uuid } from "../lib/store/noteStore"
+import { Popover, usePopover } from "../components/Popover"
+import { toast } from "../components/Toasts"
+import type { useDialogs } from "../components/Dialogs"
+import { Checklist } from "./Checklist"
+import { ColourPicker, LabelPicker, ReminderDialog } from "./pickers"
+import { RichEditor } from "./RichEditor"
+import { formatEdited, formatWhen } from "./format"
+import { isEmptyNote } from "./view"
+import { LinkPreviewCard } from "./LinkPreviewCard"
+import { AttachmentStrip } from "./AttachmentStrip"
+import { editorHooks } from "./editorHooks"
+
+// ── The note editor ───────────────────────────────────────────────────────────
+// Edits a draft copy. Save (⌘S) writes it to this device straight away; sync
+// then sends it on. With autosave on, Save happens a moment after you stop
+// typing. If the note changes elsewhere while it's open, a clean editor just
+// refreshes; a dirty one merges on save (see NoteStore.saveEdit).
+
+export type SaveState = "idle" | "dirty" | "saving" | "saved" | "error"
+
+interface Props {
+  store: NoteStore
+  note: Note
+  isNew: boolean
+  autosave: boolean
+  labels: string[]
+  dialogs: ReturnType<typeof useDialogs>
+  syncLabel: (pending: boolean) => string
+  onClose: () => void
+  onDirty: (dirty: boolean) => void
+  /** Group, sharing and security panels, supplied once those features exist */
+  extraTools?: (draft: Note, set: (p: Partial<Note>) => void) => ReactNode
+  onShare?: (n: Note) => void
+  onSensitivity?: (n: Note, set: (p: Partial<Note>) => void) => void
+  groupNames: (ids: string[]) => string[]
+}
+
+export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, groupNames }: Props) {
+  const [original, setOriginal] = useState(note)
+  const [draft, setDraft] = useState(note)
+  const [state, setState] = useState<SaveState>("idle")
+  const [error, setError] = useState<string | null>(null)
+  const [remoteChanged, setRemoteChanged] = useState(false)
+  const [reminderFor, setReminderFor] = useState<null | { current: number | null, resolve: (v: number | null | undefined) => void }>(null)
+  const colourPop = usePopover()
+  const labelPop = usePopover()
+  const morePop = usePopover()
+  const saving = useRef<Promise<void> | null>(null)
+  const persisted = useRef(!isNew)
+
+  const dirty = useMemo(() => contentDiffers(original, draft), [original, draft])
+  useEffect(() => { onDirty(dirty) }, [dirty, onDirty])
+  useEffect(() => () => onDirty(false), [onDirty])
+
+  // Changes arriving from elsewhere (sync, another tab)
+  const live = store.get(note.id)
+  useEffect(() => {
+    if (!live || same(live, original)) return
+    if (!dirty) { setOriginal(live); setDraft(live); setRemoteChanged(false) }
+    else setRemoteChanged(true)
+  }, [live]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const set = useCallback((p: Partial<Note>) => setDraft((d) => ({ ...d, ...p })), [])
+
+  const save = useCallback(async (): Promise<boolean> => {
+    if (saving.current) await saving.current
+    const d = draftRef.current
+    const o = originalRef.current
+    if (!contentDiffers(o, d) && persisted.current) return true
+    if (!persisted.current && isEmptyNote(d)) return true
+    setState("saving")
+    let ok = true
+    const run = (async () => {
+      try {
+        const { note: savedNote, conflictCopy } = persisted.current ? await store.saveEdit(o, d) : { note: await store.put(d), conflictCopy: null }
+        persisted.current = true
+        setOriginal(savedNote)
+        setDraft((cur) => (same(cur, d) ? savedNote : cur))
+        setRemoteChanged(false)
+        setState("saved")
+        setError(null)
+        if (conflictCopy) toast("Someone else changed this note's text at the same time. Your version is saved as a conflict copy.", { ms: 8000 })
+      } catch (e) {
+        ok = false
+        setError(errorMessage(e))
+        setState("error")
+      }
+    })()
+    saving.current = run
+    await run
+    saving.current = null
+    return ok
+  }, [store])
+
+  const draftRef = useRef(draft); draftRef.current = draft
+  const originalRef = useRef(original); originalRef.current = original
+
+  // Autosave a moment after typing stops
+  useEffect(() => {
+    if (!autosave || !dirty) return
+    const t = setTimeout(() => { void save() }, 800)
+    return () => clearTimeout(t)
+  }, [autosave, dirty, draft, save])
+
+  useEffect(() => { if (dirty && state !== "saving") setState("dirty") }, [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const close = useCallback(async () => {
+    if (dirty) {
+      if (autosave) { if (!await save()) return }
+      else {
+        const choice = await dialogs.unsaved({ title: "Save changes to this note?", body: "Your edits haven't been saved yet." })
+        if (choice === null) return
+        if (choice === "save" && !await save()) return
+      }
+    }
+    onClose()
+  }, [dirty, autosave, save, dialogs, onClose])
+
+  // Escape closes, unless a dialog is open on top (popovers stop it themselves)
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || document.querySelectorAll(".modal-backdrop").length > 1) return
+      e.preventDefault()
+      void close()
+    }
+    window.addEventListener("keydown", key)
+    return () => window.removeEventListener("keydown", key)
+  }, [close])
+
+  useCommands((cmd) => {
+    if (cmd === "save") { void save(); return true }
+    if (cmd === "closeNote") { void close(); return true }
+    if (cmd === "pin") { set({ pinned: !draftRef.current.pinned }); return true }
+    if (cmd === "archive") { set({ archived: !draftRef.current.archived }); return true }
+    return false
+  })
+
+  const pickReminder = (current: number | null) => new Promise<number | null | undefined>((resolve) => setReminderFor({ current, resolve }))
+
+  const toChecklist = () => {
+    const lines = richToText(draft.body).split("\n").map((l) => l.replace(/^[-*•☐☑]\s*/, "").trim()).filter(Boolean)
+    const items: ChecklistItem[] = lines.map((text, i) => ({ id: uuid(), text, done: false, indent: 0, pos: i, remindAt: null }))
+    set({ type: "checklist", items: [...draft.items, ...items], body: null, bodyText: "" })
+  }
+  const toText = () => {
+    const items = liveItems(draft.items)
+    const body: RichNode = { type: "doc", content: items.length ? [{ type: "bulletList", content: items.map((i) => ({ type: "listItem", content: [{ type: "paragraph", content: i.text ? [{ type: "text", text: (i.done ? "✓ " : "") + i.text }] : [] }] })) }] : [{ type: "paragraph" }] }
+    set({ type: "text", body, items: draft.items.map((i) => ({ ...i, deleted: true, text: "" })) })
+  }
+
+  const promptForLink = (current: string) => dialogs.prompt({ title: current ? "Edit link" : "Add a link", initial: current, confirmLabel: "Save", hint: "Leave empty to remove the link" }).then((v) => (v === null ? null : v))
+
+  const bg = backgroundCss(draft.background)
+  const statusText = state === "error" ? "Couldn't save" : state === "saving" ? "Saving…" : dirty ? "Unsaved changes" : persisted.current ? syncLabel(store.isPending(note.id)) : "New note"
+
+  return (
+    <div className="modal-backdrop editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) void close() }}>
+      <div className={`editor${draft.colour !== "default" ? " editor--coloured" : ""}`} role="dialog" aria-modal="true" aria-label="Edit note"
+        style={{ background: colourVar(draft.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
+        >
+
+        {remoteChanged && (
+          <div className="banner banner--warning editor__banner">
+            <IconAlert /> <span>This note was changed on another device. Your edits will be merged when you save.</span>
+          </div>
+        )}
+        {draft.conflictOf && (
+          <div className="banner editor__banner"><IconAlert /> <span>This is a conflict copy: the text couldn't be merged automatically. Compare it with the original, keep what you need, then delete this copy.</span></div>
+        )}
+        {error && <div className="banner banner--error editor__banner"><IconAlert /> <span>Couldn't save on this device: {error}</span> <button className="btn btn--sm btn--secondary" onClick={() => void save()}>Try again</button></div>}
+
+        <div className="editor__head">
+          <input className="editor__title" placeholder="Title" value={draft.title} maxLength={300} onChange={(e) => set({ title: e.target.value })}
+            autoFocus={isNew} />
+          <button className={`btn btn--icon${draft.pinned ? " is-active" : ""}`} aria-label={draft.pinned ? "Unpin" : "Pin"} title={draft.pinned ? "Unpin (⇧⌘P)" : "Pin (⇧⌘P)"} onClick={() => set({ pinned: !draft.pinned })}><IconPin filled={draft.pinned} /></button>
+        </div>
+
+        <div className="editor__body">
+          {draft.type === "checklist"
+            ? <Checklist items={draft.items} onChange={(items) => set({ items })} onPickReminder={pickReminder} />
+            : <RichEditor value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} autoFocus={false} promptForLink={promptForLink}
+                editorRef={editorHooks.setEditor} />}
+          {draft.links.length > 0 && (
+            <div className="editor__links">
+              {draft.links.map((l) => <LinkPreviewCard key={l.url} link={l} onRemove={() => set({ links: draft.links.filter((x) => x.url !== l.url) })} />)}
+            </div>
+          )}
+          {draft.attachments.length > 0 && <AttachmentStrip note={draft} onRemove={(id: string) => set({ attachments: draft.attachments.filter((a) => a.id !== id) })} />}
+        </div>
+
+        <div className="editor__meta">
+          {draft.reminderAt && <button className="pill" onClick={async () => { const t = await pickReminder(draft.reminderAt); if (t !== undefined) set({ reminderAt: t }) }}><IconBell width={11} height={11} /> {formatWhen(draft.reminderAt)}</button>}
+          {groupNames(draft.groupIds).map((g) => <span key={g} className="pill pill--accent"><IconUsers width={11} height={11} /> {g}</span>)}
+          {draft.labels.map((l) => <button key={l} className="pill" onClick={() => set({ labels: draft.labels.filter((x) => x !== l) })} title="Remove label">{l} <IconX width={10} height={10} /></button>)}
+          {draft.sensitivity !== "none" && <span className="pill pill--accent"><IconShield width={11} height={11} /> {draft.sensitivity === "encrypted" ? "Encrypted" : "Locked (not encrypted)"}</span>}
+        </div>
+
+        <div className="editor__bar">
+          <div className="editor__tools">
+            <button className="btn btn--icon" aria-label="Reminder" title="Reminder" onClick={async () => { const t = await pickReminder(draft.reminderAt); if (t !== undefined) set({ reminderAt: t }) }}><IconBell /></button>
+            <button className="btn btn--icon" aria-label="Colour and background" title="Colour and background" onClick={(e) => colourPop.open(e.currentTarget)}><IconPalette /></button>
+            <button className="btn btn--icon" aria-label="Labels" title="Labels" onClick={(e) => labelPop.open(e.currentTarget)}><IconLabel /></button>
+            {onShare && <button className="btn btn--icon" aria-label="Share and groups" title="Share and groups" onClick={() => onShare(draft)}><IconUsers /></button>}
+            {editorHooks.attach && <button className="btn btn--icon" aria-label="Attach a file" title="Attach a file" onClick={() => editorHooks.attach?.(draft, set)}><IconPaperclip /></button>}
+            {editorHooks.addLink && <button className="btn btn--icon" aria-label="Add a link preview" title="Add a link preview" onClick={() => editorHooks.addLink?.(draft, set, dialogs)}><IconLink /></button>}
+            <button className="btn btn--icon" aria-label={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} title={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} onClick={draft.type === "checklist" ? toText : toChecklist}>{draft.type === "checklist" ? <IconText /> : <IconList />}</button>
+            <button className="btn btn--icon" aria-label={draft.archived ? "Restore from archive" : "Archive"} title={draft.archived ? "Restore from archive" : "Archive"} onClick={() => set({ archived: !draft.archived })}>{draft.archived ? <IconUnarchive /> : <IconArchive />}</button>
+            <button className="btn btn--icon" aria-label="More" title="More" onClick={(e) => morePop.open(e.currentTarget)}><IconMore /></button>
+          </div>
+          <span className={`editor__status${state === "error" ? " is-error" : dirty ? " is-dirty" : ""}`} aria-live="polite" title={persisted.current ? formatEdited(draft.updatedAt) : undefined}>
+            {dirty && <span className="dot" />} {statusText}
+          </span>
+          <button className="btn btn--secondary" onClick={() => void save()} disabled={!dirty || state === "saving"} title="Save (⌘S)"><IconSave /> Save</button>
+          <button className="btn btn--primary" onClick={() => void close()}>Done</button>
+        </div>
+      </div>
+
+      {colourPop.anchor && (
+        <Popover anchor={colourPop.anchor} onClose={colourPop.close}>
+          <ColourPicker colour={draft.colour} background={draft.background} onColour={(colour) => set({ colour })} onBackground={(background) => set({ background })}
+            onImage={editorHooks.pickBackground ? () => editorHooks.pickBackground?.(draft, set) : undefined} />
+        </Popover>
+      )}
+      {labelPop.anchor && (
+        <Popover anchor={labelPop.anchor} onClose={labelPop.close}>
+          <LabelPicker all={[...new Set([...labels, ...draft.labels])]} selected={draft.labels} onChange={(l) => set({ labels: l })} />
+        </Popover>
+      )}
+      {morePop.anchor && (
+        <Popover anchor={morePop.anchor} onClose={morePop.close} align="end">
+          {onSensitivity && <button className="menu__item" onClick={() => { morePop.close(); onSensitivity(draft, set) }}><IconShield /> Lock or encrypt…</button>}
+          <button className="menu__item" onClick={() => { morePop.close(); void copyText(noteToMarkdown(draft)).then(() => toast("Copied as Markdown")) }}><IconCopy /> Copy as Markdown</button>
+          <button className="menu__item" onClick={async () => {
+            morePop.close()
+            const { id: _id, ...rest } = draft
+            await store.create({ ...rest, title: draft.title ? `${draft.title} (copy)` : "", rev: 0, recentOps: [], readers: [], pinned: false, conflictOf: null, items: draft.items.filter((i) => !i.deleted).map((i) => ({ ...i, id: uuid() })) })
+            toast("Note duplicated")
+          }}><IconImage /> Make a copy</button>
+          <div className="menu__sep" />
+          <button className="menu__item menu__item--danger" onClick={async () => {
+            morePop.close()
+            if (persisted.current) { await store.trash(note.id); toast("Moved to bin", { action: { label: "Undo", run: () => void store.restore(note.id) } }) }
+            onDirty(false)
+            onClose()
+          }}><IconTrash /> Move to bin</button>
+        </Popover>
+      )}
+      {reminderFor && <ReminderDialog current={reminderFor.current} onDone={(v) => { reminderFor.resolve(v); setReminderFor(null) }} />}
+    </div>
+  )
+}
+
+export { textToRich }

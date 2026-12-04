@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import { AppBar } from "./components/AppBar"
 import { AboutDialog } from "./components/AboutDialog"
 import { useDialogs } from "./components/Dialogs"
@@ -8,10 +8,14 @@ import { UpdateNotice } from "./components/Updates"
 import { useAppSettings } from "./hooks/useAppSettings"
 import { IconGear, Logo } from "./icons"
 import { listenForCommands, useCommands } from "./lib/commands"
-import { listenFor, listenForQuit, quitApp, setUnsavedGuard } from "./lib/platform"
+import { listenFor, listenForQuit, listenForShare, quitApp, setUnsavedGuard, type SharePayload } from "./lib/platform"
 import { useAppearance } from "./lib/theme"
 import { setUpdateGuard } from "./lib/updates"
 import { backgroundCss } from "./lib/backgrounds"
+import { NoteStore, uuid } from "./lib/store/noteStore"
+import { Board, type BoardHooks } from "./notes/Board"
+import { newNote, type Note } from "../shared/model"
+import { textToRich } from "../shared/text"
 
 export default function App() {
   const { settings, update } = useAppSettings()
@@ -19,19 +23,42 @@ export default function App() {
   const dialogs = useDialogs()
   const [showSettings, setShowSettings] = useState(false)
   const [showAbout, setShowAbout] = useState(false)
-  const [dirty] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [store, setStore] = useState<NoteStore | null>(null)
+  const [openRequest, setOpenRequest] = useState<{ note: Note, isNew: boolean } | null>(null)
+
+  useEffect(() => {
+    let live = true
+    let s: NoteStore | null = null
+    void NoteStore.open("local", null).then((x) => { if (live) { s = x; setStore(x) } else x.close() })
+    return () => { live = false; s?.close() }
+  }, [])
 
   useEffect(() => listenForCommands(), [])
   useEffect(() => listenFor("menu:settings", () => setShowSettings(true)), [])
   useEffect(() => listenFor("menu:about", () => setShowAbout(true)), [])
   useEffect(() => listenFor("menu:updates", () => setShowAbout(true)), [])
 
+  // Shared content (Android share sheet, PWA share target) and ?new= shortcuts
+  useEffect(() => {
+    if (!store) return
+    const fromShare = (p: SharePayload) => setOpenRequest({ note: noteFromShare(p, store.uid), isNew: true })
+    const off = listenForShare(fromShare)
+    const params = new URLSearchParams(location.search)
+    const kind = params.get("new")
+    if (kind === "note" || kind === "list") {
+      setOpenRequest({ note: newNote(uuid(), { type: kind === "list" ? "checklist" : "text", ownerUid: store.uid, items: kind === "list" ? [{ id: uuid(), text: "", done: false, indent: 0, pos: 0, remindAt: null }] : [] }), isNew: true })
+      history.replaceState(null, "", location.pathname)
+    }
+    return off
+  }, [store])
+
   // Closing or quitting with unsaved edits asks first
   useEffect(() => setUnsavedGuard(dirty), [dirty])
   const settle = useCallback(async (action: string) => {
     if (!dirty) return true
-    const choice = await dialogs.unsaved({ title: "Save your changes?", body: `You have unsaved edits. Save them before you ${action}?` })
-    return choice !== null
+    const choice = await dialogs.unsaved({ title: "Leave without saving?", body: `A note has unsaved edits. Discard them and ${action}?`, saveLabel: "Keep editing", discardLabel: "Discard" })
+    return choice === "discard"
   }, [dirty, dialogs])
   useEffect(() => listenForQuit(() => { void settle("quit").then((ok) => { if (ok) void quitApp() }) }), [settle])
   useEffect(() => setUpdateGuard(() => settle("update Notes")), [settle])
@@ -41,22 +68,23 @@ export default function App() {
     return false
   })
 
-  if (!settings) return null
+  const hooks: BoardHooks = useMemo(() => ({
+    brand: <button className="brand" onClick={() => setShowAbout(true)} title="About Notes"><Logo size={26} /> <span className="brand__label">Notes</span></button>,
+    topRight: <button className="btn btn--icon" aria-label="Settings" title="Settings (⌘,)" onClick={() => setShowSettings(true)}><IconGear /></button>,
+    groups: [],
+    isUnlocked: () => true,
+    unlock: async () => true,
+    syncLabel: () => "Saved on this device"
+  }), [])
+
+  if (!settings || !store) return null
   const wallpaper = backgroundCss(settings.wallpaper)
 
   return (
-    <div className="app" style={wallpaper.backgroundImage ? { backgroundImage: wallpaper.backgroundImage, backgroundSize: wallpaper.backgroundSize } : undefined}>
+    <div className="app" style={wallpaper.backgroundImage ? { backgroundImage: wallpaper.backgroundImage, backgroundSize: wallpaper.backgroundSize ?? "auto" } : undefined}>
       <AppBar />
-      <header className="topbar">
-        <button className="brand" onClick={() => setShowAbout(true)} title="About Notes"><Logo size={26} /> <span className="brand__label">Notes</span></button>
-        <div className="spacer" />
-        <div className="topbar__actions">
-          <button className="btn btn--icon" aria-label="Settings" title="Settings" onClick={() => setShowSettings(true)}><IconGear /></button>
-        </div>
-      </header>
-      <div className="app__body">
-        <main className="app__main" />
-      </div>
+      <Board store={store} settings={settings} update={update} dialogs={dialogs} onDirty={setDirty} hooks={hooks}
+        openRequest={openRequest} clearOpenRequest={() => setOpenRequest(null)} />
 
       {showSettings && <SettingsDialog settings={settings} update={update} onClose={() => setShowSettings(false)} />}
       {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
@@ -65,4 +93,18 @@ export default function App() {
       <Toasts />
     </div>
   )
+}
+
+/** A new note from shared text: URLs become link previews later, text the body */
+export function noteFromShare(p: SharePayload, uid: string | null): Note {
+  const text = (p.text ?? "").trim()
+  const urlMatch = text.match(/https?:\/\/\S+/)
+  const onlyUrl = urlMatch && text === urlMatch[0]
+  return newNote(uuid(), {
+    ownerUid: uid,
+    title: (p.subject ?? "").trim().slice(0, 300),
+    body: text && !onlyUrl ? textToRich(text) : null,
+    bodyText: onlyUrl ? "" : text,
+    links: urlMatch ? [{ url: urlMatch[0] }] : []
+  })
 }

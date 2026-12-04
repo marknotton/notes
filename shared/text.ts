@@ -1,0 +1,126 @@
+import type { Note, RichNode } from "./model"
+import { liveItems } from "./model"
+
+// ── Rich text → plain text / Markdown ─────────────────────────────────────────
+// Used for search, card previews and the API's text/markdown formats.
+
+export function richToText(node: RichNode | null | undefined): string {
+  if (!node) return ""
+  const out: string[] = []
+  const walk = (n: RichNode) => {
+    if (n.type === "text") { out.push(n.text ?? ""); return }
+    if (n.type === "hardBreak") { out.push("\n"); return }
+    n.content?.forEach(walk)
+    if (["paragraph", "heading", "listItem", "blockquote", "codeBlock", "linkCard", "horizontalRule"].includes(n.type)) {
+      if (n.type === "linkCard") out.push(String(n.attrs?.title ?? n.attrs?.url ?? ""))
+      out.push("\n")
+    }
+  }
+  walk(node)
+  return out.join("").replace(/\n{3,}/g, "\n\n").trim()
+}
+
+function inline(nodes: RichNode[] | undefined): string {
+  return (nodes ?? []).map((n) => {
+    if (n.type === "hardBreak") return "  \n"
+    if (n.type !== "text") return inline(n.content)
+    let t = n.text ?? ""
+    for (const m of n.marks ?? []) {
+      if (m.type === "bold") t = `**${t}**`
+      else if (m.type === "italic") t = `*${t}*`
+      else if (m.type === "strike") t = `~~${t}~~`
+      else if (m.type === "code") t = `\`${t}\``
+      else if (m.type === "link") t = `[${t}](${String(m.attrs?.href ?? "")})`
+    }
+    return t
+  }).join("")
+}
+
+export function richToMarkdown(node: RichNode | null | undefined): string {
+  if (!node) return ""
+  const lines: string[] = []
+  const block = (n: RichNode, prefix = "", ordered?: { i: number }) => {
+    switch (n.type) {
+      case "doc": n.content?.forEach((c) => block(c)); break
+      case "paragraph": lines.push(prefix + inline(n.content)); break
+      case "heading": lines.push(`${"#".repeat(Number(n.attrs?.level ?? 1))} ${inline(n.content)}`); break
+      case "blockquote": n.content?.forEach((c) => block(c, prefix + "> ")); break
+      case "codeBlock": lines.push("```", inline(n.content), "```"); break
+      case "horizontalRule": lines.push("---"); break
+      case "bulletList": n.content?.forEach((li) => listItem(li, prefix, "- ")); break
+      case "orderedList": { const c = { i: Number(n.attrs?.start ?? 1) }; n.content?.forEach((li) => listItem(li, prefix, `${c.i++}. `)); break }
+      case "linkCard": lines.push(`${prefix}[${String(n.attrs?.title ?? n.attrs?.url ?? "")}](${String(n.attrs?.url ?? "")})`); break
+      case "image": lines.push(`![${String(n.attrs?.alt ?? "")}](${String(n.attrs?.src ?? "")})`); break
+      default: if (n.content) n.content.forEach((c) => block(c, prefix, ordered))
+    }
+  }
+  const listItem = (li: RichNode, prefix: string, marker: string) => {
+    const [first, ...rest] = li.content ?? []
+    lines.push(prefix + marker + (first ? inline(first.content) : ""))
+    rest.forEach((c) => block(c, prefix + "  "))
+  }
+  block(node)
+  return lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()
+}
+
+/** A note as Markdown: title, body, then checklist items */
+export function noteToMarkdown(n: Note): string {
+  const parts: string[] = []
+  if (n.title) parts.push(`# ${n.title}`)
+  const body = richToMarkdown(n.body)
+  if (body) parts.push(body)
+  const items = liveItems(n.items)
+  if (items.length) parts.push(items.map((i) => `${"  ".repeat(i.indent)}- [${i.done ? "x" : " "}] ${i.text}`).join("\n"))
+  return parts.join("\n\n")
+}
+
+/** A note as plain text */
+export function noteToText(n: Note): string {
+  const parts: string[] = []
+  if (n.title) parts.push(n.title)
+  if (n.bodyText) parts.push(n.bodyText)
+  const items = liveItems(n.items)
+  if (items.length) parts.push(items.map((i) => `${"  ".repeat(i.indent)}${i.done ? "☑" : "☐"} ${i.text}`).join("\n"))
+  return parts.join("\n\n")
+}
+
+/** Plain text to a minimal Tiptap document (API writes, shared text) */
+export function textToRich(text: string): RichNode {
+  const paras = text.replace(/\r\n/g, "\n").split(/\n/)
+  return {
+    type: "doc",
+    content: paras.map((p) => (p ? { type: "paragraph", content: [{ type: "text", text: p }] } : { type: "paragraph" }))
+  }
+}
+
+// ── Search ────────────────────────────────────────────────────────────────────
+// Case- and accent-insensitive. Every word must appear somewhere in the
+// title, body, checklist or labels. Quoted phrases match as a whole.
+
+export const fold = (s: string) => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase()
+
+export function searchTerms(q: string): string[] {
+  const terms: string[] = []
+  const re = /"([^"]+)"|(\S+)/g
+  let m: RegExpExecArray | null
+  while ((m = re.exec(q))) terms.push(fold(m[1] ?? m[2]))
+  return terms.filter(Boolean)
+}
+
+export function searchableText(n: Note): string {
+  return fold([n.title, n.bodyText, liveItems(n.items).map((i) => i.text).join(" "), n.labels.join(" "), n.links.map((l) => `${l.title ?? ""} ${l.url}`).join(" ")].join("\n"))
+}
+
+/** 0 = no match. Higher scores rank first: title hits count most */
+export function searchScore(n: Note, terms: string[]): number {
+  if (!terms.length) return 1
+  if (n.sensitivity === "encrypted") return 0
+  const hay = searchableText(n)
+  const title = fold(n.title)
+  let score = 0
+  for (const t of terms) {
+    if (!hay.includes(t)) return 0
+    score += title.includes(t) ? 3 : 1
+  }
+  return score
+}

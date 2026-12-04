@@ -1,0 +1,44 @@
+import type { ReactNode } from "react"
+import type { RichNode } from "../../shared/model"
+
+// ── Read-only rich text for cards ─────────────────────────────────────────────
+// Turns Tiptap JSON into plain React elements (text is escaped by React).
+// Stops after `maxBlocks` top-level blocks to keep cards light.
+
+export function RichPreview({ doc, maxBlocks = 12 }: { doc: RichNode | null, maxBlocks?: number }) {
+  if (!doc?.content?.length) return null
+  return <div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i))}</div>
+}
+
+function block(n: RichNode, key: number | string): ReactNode {
+  const kids = () => n.content?.map((c, i) => block(c, i))
+  switch (n.type) {
+    case "paragraph": return <p key={key}>{inline(n.content)}</p>
+    case "heading": { const H = (`h${Math.min(3, Number(n.attrs?.level ?? 1))}`) as "h1"; return <H key={key}>{inline(n.content)}</H> }
+    case "bulletList": return <ul key={key}>{kids()}</ul>
+    case "orderedList": return <ol key={key} start={Number(n.attrs?.start ?? 1)}>{kids()}</ol>
+    case "listItem": return <li key={key}>{kids()}</li>
+    case "blockquote": return <blockquote key={key}>{kids()}</blockquote>
+    case "codeBlock": return <pre key={key}><code>{inline(n.content)}</code></pre>
+    case "horizontalRule": return <hr key={key} />
+    case "linkCard": return <p key={key} className="rich__linkline">🔗 {String(n.attrs?.title || n.attrs?.url || "")}</p>
+    default: return n.content ? <div key={key}>{kids()}</div> : null
+  }
+}
+
+function inline(nodes: RichNode[] | undefined): ReactNode {
+  return (nodes ?? []).map((n, i) => {
+    if (n.type === "hardBreak") return <br key={i} />
+    if (n.type !== "text") return null
+    let el: ReactNode = n.text
+    for (const m of n.marks ?? []) {
+      if (m.type === "bold") el = <strong>{el}</strong>
+      else if (m.type === "italic") el = <em>{el}</em>
+      else if (m.type === "underline") el = <u>{el}</u>
+      else if (m.type === "strike") el = <s>{el}</s>
+      else if (m.type === "code") el = <code>{el}</code>
+      else if (m.type === "link") el = <span className="rich__link">{el}</span>
+    }
+    return <span key={i}>{el}</span>
+  })
+}
