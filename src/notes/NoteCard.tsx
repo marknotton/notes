@@ -67,7 +67,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
 
       {!hidden && n.attachments.length > 0 && <AttachmentStrip note={n} compact />}
 
-      {n.title && <h3 className="card__title">{n.title}</h3>}
+      {n.title && !hidden && <h3 className="card__title">{n.title}</h3>}
 
       {hidden ? (
         <div className="card__locked">

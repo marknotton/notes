@@ -43,10 +43,13 @@ interface Props {
   extraTools?: (draft: Note, set: (p: Partial<Note>) => void) => ReactNode
   onShare?: (n: Note) => void
   onSensitivity?: (n: Note, set: (p: Partial<Note>) => void) => void
+  reveal?: (n: Note) => Note | null
+  saveNote?: (original: Note | null, draft: Note) => Promise<{ note: Note, conflictCopy: Note | null }>
+  onLock?: (fn: () => Promise<void> | void) => () => void
   groupNames: (ids: string[]) => string[]
 }
 
-export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, groupNames }: Props) {
+export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, groupNames }: Props) {
   const [original, setOriginal] = useState(note)
   const [draft, setDraft] = useState(note)
   const [state, setState] = useState<SaveState>("idle")
@@ -64,7 +67,9 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
   useEffect(() => () => onDirty(false), [onDirty])
 
   // Changes arriving from elsewhere (sync, another tab)
-  const live = store.get(note.id)
+  const stored = store.get(note.id)
+  // Encrypted notes are compared decrypted; until that's ready, changes are ignored
+  const live = stored && reveal && stored.sensitivity === "encrypted" ? reveal(stored) ?? undefined : stored
   useEffect(() => {
     if (!live || same(live, original)) return
     if (onlyPathsChanged(original, live)) {
@@ -90,7 +95,9 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
     let ok = true
     const run = (async () => {
       try {
-        const { note: savedNote, conflictCopy } = persisted.current ? await store.saveEdit(o, d) : { note: await store.put(d), conflictCopy: null }
+        const { note: savedNote, conflictCopy } = saveNote
+          ? await saveNote(persisted.current ? o : null, d)
+          : persisted.current ? await store.saveEdit(o, d) : { note: await store.put(d), conflictCopy: null }
         persisted.current = true
         setOriginal(savedNote)
         setDraft((cur) => (same(cur, d) ? savedNote : cur))
@@ -108,7 +115,7 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
     await run
     saving.current = null
     return ok
-  }, [store])
+  }, [store, saveNote])
 
   const draftRef = useRef(draft); draftRef.current = draft
   const originalRef = useRef(original); originalRef.current = original
@@ -133,6 +140,16 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
     }
     onClose()
   }, [dirty, autosave, save, dialogs, onClose])
+
+  // Locking (by hand, idle or in the background) saves an open sensitive note and closes it
+  const sensitive = draft.sensitivity !== "none" || original.sensitivity !== "none"
+  useEffect(() => {
+    if (!sensitive || !onLock) return
+    return onLock(async () => {
+      if (contentDiffers(originalRef.current, draftRef.current)) await save()
+      onClose()
+    })
+  }, [sensitive, onLock, save, onClose])
 
   // Escape closes, unless a dialog is open on top (popovers stop it themselves)
   useEffect(() => {

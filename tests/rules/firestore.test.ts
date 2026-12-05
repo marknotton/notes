@@ -175,9 +175,17 @@ describe("invites", () => {
 
 describe("users and tokens", () => {
   it("you read your own profile and keys, nobody else's", async () => {
-    await assertSucceeds(setDoc(doc(as(MARK), "users/mark/private/keys"), { v: 1 }))
+    await assertSucceeds(setDoc(doc(as(MARK), "users/mark/private/keys"), { v: 1, keyId: "k1" }))
     await assertFails(getDoc(doc(as(LIZZIE), "users/mark/private/keys")))
     await assertFails(setDoc(doc(as(MARK), "users/mark"), { aclVersion: 0 }))
+  })
+
+  it("the key file can be rewrapped but not swapped or deleted", async () => {
+    const ref = doc(as(MARK), "users/mark/private/keys")
+    await assertSucceeds(setDoc(ref, { v: 1, keyId: "k1", passphrase: "a" }))
+    await assertSucceeds(setDoc(ref, { v: 1, keyId: "k1", passphrase: "b" }))
+    await assertFails(setDoc(ref, { v: 1, keyId: "k2", passphrase: "c" }))
+    await assertFails(deleteDoc(ref))
   })
 
   it("API tokens can't be written by clients", async () => {

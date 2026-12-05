@@ -132,7 +132,11 @@ service cloud.firestore {
       allow write: if false;
 
       match /private/{doc} {
-        allow read, write: if signedIn() && uid() == userId;
+        allow read, create: if signedIn() && uid() == userId;
+        // The encryption key file can be rewrapped (new passphrase or recovery key) but never
+        // swapped for a different key or deleted, which would lock you out of encrypted notes
+        allow update: if signedIn() && uid() == userId && (doc != "keys" || request.resource.data.keyId == resource.data.keyId);
+        allow delete: if signedIn() && uid() == userId && doc != "keys";
       }
       match /webhooks/{hookId} {
         allow read, delete: if signedIn() && uid() == userId;

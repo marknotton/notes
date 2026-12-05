@@ -57,7 +57,7 @@ export function SettingsDialog({ settings: s, update, onClose, extraTabs = [], i
   )
 }
 
-function Row({ label, hint, children }: { label: string, hint?: string, children: ReactNode }) {
+export function Row({ label, hint, children }: { label: string, hint?: string, children: ReactNode }) {
   return (
     <div className="settings__row">
       <div><span>{label}</span>{hint && <span className="text-3">{hint}</span>}</div>
@@ -171,11 +171,6 @@ function Behaviour({ s, update }: { s: AppSettings, update: Props["update"] }) {
     <section className="settings__section">
       <Row label="Save automatically" hint="Off: use Save (⌘S). Edits are always kept on this device either way">
         <Toggle label="Save automatically" checked={s.autosave} onChange={(v) => update({ autosave: v })} />
-      </Row>
-      <Row label="Lock sensitive notes after" hint="Minutes without activity">
-        <select className="select" style={{ width: 120 }} value={s.autoLockMinutes} onChange={(e) => update({ autoLockMinutes: Number(e.target.value) })}>
-          {[1, 2, 5, 10, 15, 30, 60].map((m) => <option key={m} value={m}>{m} min</option>)}
-        </select>
       </Row>
     </section>
   )

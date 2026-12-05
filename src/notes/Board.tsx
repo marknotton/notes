@@ -19,6 +19,7 @@ import { LabelsDialog } from "./LabelsDialog"
 import { NO_FILTERS, allLabels, filterNotes, sections, type Filters, type View } from "./view"
 import { newNote } from "../../shared/model"
 import { uuid } from "../lib/store/noteStore"
+import { errorMessage } from "../lib/platform"
 
 // ── The board: sidebar, search, cards and the editor ─────────────────────────
 
@@ -35,6 +36,14 @@ export interface BoardHooks {
   isUnlocked: (n: Note) => boolean
   /** Asks to unlock before opening a sensitive note. Resolves true when unlocked */
   unlock: (n: Note) => Promise<boolean>
+  /** The note as it should be shown (decrypted), or null while it can't be */
+  reveal?: (n: Note) => Note | null
+  /** The note ready for the editor (decrypted). Throws if it can't be opened */
+  prepare?: (n: Note) => Promise<Note>
+  /** Saves an editor draft. Defaults to the store's merge-and-save */
+  save?: (original: Note | null, draft: Note) => Promise<{ note: Note, conflictCopy: Note | null }>
+  /** Called before everything locks, so an open sensitive note can be saved and closed */
+  onLock?: (fn: () => Promise<void> | void) => () => void
   syncLabel: (pending: boolean) => string
   banner?: ReactNode
 }
@@ -84,7 +93,10 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
 
   const openNote = useCallback(async (n: Note) => {
     if (n.sensitivity !== "none" && !hooks.isUnlocked(n) && !await hooks.unlock(n)) return
-    setEditing({ note: store.get(n.id) ?? n, isNew: false })
+    const cur = store.get(n.id) ?? n
+    try {
+      setEditing({ note: hooks.prepare ? await hooks.prepare(cur) : cur, isNew: false })
+    } catch (e) { toast(errorMessage(e), { kind: "error" }) }
   }, [hooks, store])
 
   const startNew = useCallback((type: Note["type"]) => {
@@ -110,7 +122,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       if (await dialogs.confirm({ title: "Delete this note for good?", body: "It will be removed from all your devices. This can't be undone.", confirmLabel: "Delete", danger: true })) void store.purge(n.id)
     },
     colour: (n, anchor) => { setColourFor([n]); colourPop.open(anchor) },
-    toggleItem: (n, itemId) => void store.update(n.id, (cur) => ({ items: cur.items.map((i) => (i.id === itemId ? { ...i, done: !i.done } : i)) })),
+    toggleItem: (n, itemId) => n.sensitivity === "encrypted" ? void openNote(n) : void store.update(n.id, (cur) => ({ items: cur.items.map((i) => (i.id === itemId ? { ...i, done: !i.done } : i)) })),
     select: (n) => setSelected((s) => { const x = new Set(s); if (x.has(n.id)) x.delete(n.id); else x.add(n.id); return x })
   }), [openNote, store, dialogs]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -217,8 +229,11 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
             <section key={s.key} className="board-section">
               {s.title && <h2 className="board-section__title">{s.title}</h2>}
               <NoteGrid notes={s.notes} layout={settings.layout} cardWidth={settings.cardWidth}
-                render={(n) => <NoteCard note={n} actions={actions} selected={selected.has(n.id)} selecting={selected.size > 0}
-                  pending={store.isPending(n.id)} unlocked={hooks.isUnlocked(n)} showMeta={settings.showCardMeta} groupNames={groupNames} />} />
+                render={(n) => {
+                  const shown = n.sensitivity === "encrypted" && hooks.reveal ? hooks.reveal(n) : n
+                  return <NoteCard note={shown ?? n} actions={actions} selected={selected.has(n.id)} selecting={selected.size > 0}
+                    pending={store.isPending(n.id)} unlocked={!!shown && hooks.isUnlocked(n)} showMeta={settings.showCardMeta} groupNames={groupNames} />
+                }} />
             </section>
           ))}
 
@@ -231,7 +246,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       {editing && (
         <NoteEditor key={editing.note.id} store={store} note={editing.note} isNew={editing.isNew} autosave={settings.autosave} labels={labels}
           dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={() => setEditing(null)} onDirty={onDirty} groupNames={groupNames}
-          onShare={hooks.onShare} onSensitivity={hooks.onSensitivity} />
+          onShare={hooks.onShare} onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
       )}
 
       {colourPop.anchor && colourFor && (

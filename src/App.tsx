@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppBar } from "./components/AppBar"
 import { AboutDialog } from "./components/AboutDialog"
 import { useDialogs } from "./components/Dialogs"
@@ -29,6 +29,16 @@ import { ShareDialog } from "./groups/ShareDialog"
 import { toast } from "./components/Toasts"
 import { newNote, type Note } from "../shared/model"
 import { textToRich } from "../shared/text"
+import { Vault } from "./lib/crypto/vault"
+import { SecurityPanel } from "./security/SecurityPanel"
+import { SensitivityDialog, UnlockDialog } from "./security/SecurityDialogs"
+import { useVaultVersion } from "./security/useVault"
+import { IconLock } from "./icons"
+import type { Sensitivity } from "../shared/model"
+
+type VaultUi =
+  | { kind: "unlock", need: Exclude<Sensitivity, "none">, resolve: (ok: boolean) => void }
+  | { kind: "sensitivity", note: Note, set: (p: Partial<Note>) => void }
 
 export default function App() {
   const { settings, update } = useAppSettings()
@@ -44,6 +54,13 @@ export default function App() {
   const [showGroups, setShowGroups] = useState(false)
   const [sharing, setSharing] = useState<string | null>(null)
   const [openRequest, setOpenRequest] = useState<{ note: Note, isNew: boolean } | null>(null)
+
+  // Sensitive notes: one vault per account's notes, locked whenever the account changes
+  const autoLock = useRef(5); autoLock.current = settings?.autoLockMinutes ?? 5
+  const vault = useMemo(() => (store ? new Vault(store, store.uid, () => autoLock.current) : null), [store])
+  useEffect(() => { if (!vault) return; const stop = vault.startAutoLock(); return () => { stop(); void vault.lock() } }, [vault])
+  const vaultVersion = useVaultVersion(vault)
+  const [vaultUi, setVaultUi] = useState<VaultUi | null>(null)
 
   // /?invite=… from an invitation link: sign in first, then it shows as a banner
   useEffect(() => {
@@ -97,6 +114,9 @@ export default function App() {
     topRight: (
       <>
         {engine && <SyncChip engine={engine} />}
+        {vault && (vault.encryptedOpen || vault.lockedNotesOpen) && (
+          <button className="btn btn--icon" aria-label="Lock sensitive notes" title="Lock sensitive notes" onClick={() => void vault.lock()}><IconLock /></button>
+        )}
         <button className="btn btn--icon" aria-label="Settings" title="Settings (⌘,)" onClick={() => setShowSettings("appearance")}><IconGear /></button>
         {firebaseConfigured && (user
           ? <button className="avatar account-button" title={`Account: ${user.email ?? ""}`} onClick={() => setShowSettings("account")}>
@@ -109,15 +129,30 @@ export default function App() {
     onManageGroups: user ? () => setShowGroups(true) : undefined,
     onShare: user ? (n: Note) => setSharing(n.id) : undefined,
     banner: <InvitesBanner invites={incoming} onAccepted={() => void engine?.refresh()} />,
-    isUnlocked: () => true,
-    unlock: async () => true,
+    isUnlocked: (n: Note) => !vault || vault.isOpen(n),
+    unlock: (n: Note) => new Promise<boolean>((resolve) => {
+      if (!vault || n.sensitivity === "none") return resolve(true)
+      setVaultUi({ kind: "unlock", need: n.sensitivity, resolve })
+    }),
+    reveal: vault ? (n: Note) => vault.reveal(n) : undefined,
+    prepare: vault ? (n: Note) => vault.openForEditing(n) : undefined,
+    save: vault && store ? async (original: Note | null, draft: Note) => {
+      const sensitive = draft.sensitivity === "encrypted" || original?.sensitivity === "encrypted"
+      if (sensitive) return vault.save(original ?? draft, draft)
+      return original ? store.saveEdit(original, draft) : { note: await store.put(draft), conflictCopy: null }
+    } : undefined,
+    onLock: vault ? (fn: () => Promise<void> | void) => vault.onBeforeLock(fn) : undefined,
+    onSensitivity: vault ? (note: Note, set: (p: Partial<Note>) => void) => setVaultUi({ kind: "sensitivity", note, set }) : undefined,
     syncLabel: (pending: boolean) => engine ? syncText(engine.getStatus(), pending ? 1 : 0) : "Saved on this device"
-  }), [engine, user, initial, groups, incoming])
+  }), [engine, user, initial, groups, incoming, vault, store, vaultVersion]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const extraTabs: SettingsTab[] = user
-    ? [{ id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> },
-      { id: "api", label: "API", render: () => <ApiPanel user={user} dialogs={dialogs} /> }]
+  const securityTab: SettingsTab[] = vault && settings
+    ? [{ id: "security", label: "Security", render: () => <SecurityPanel vault={vault} signedIn={!!user} settings={settings} update={update} dialogs={dialogs} /> }]
     : []
+  const extraTabs: SettingsTab[] = user
+    ? [...securityTab, { id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> },
+      { id: "api", label: "API", render: () => <ApiPanel user={user} dialogs={dialogs} /> }]
+    : securityTab
 
   if (!settings || !store) return null
   const wallpaper = backgroundCss(settings.wallpaper)
@@ -133,6 +168,13 @@ export default function App() {
       {showGroups && user && <GroupsDialog user={user} groups={groups} outgoing={outgoing} dialogs={dialogs} onClose={() => setShowGroups(false)} />}
       {sharing && user && <ShareDialog user={user} store={store} noteId={sharing} groups={groups} outgoing={outgoing} dialogs={dialogs}
         onClose={() => setSharing(null)} onManageGroups={() => { setSharing(null); setShowGroups(true) }} />}
+      {vault && vaultUi?.kind === "unlock" && (
+        <UnlockDialog vault={vault} need={vaultUi.need} signedIn={!!user} onDone={(ok) => { vaultUi.resolve(ok); setVaultUi(null) }} />
+      )}
+      {vault && vaultUi?.kind === "sensitivity" && (
+        <SensitivityDialog vault={vault} note={vaultUi.note} signedIn={!!user} onClose={() => setVaultUi(null)}
+          onPick={(s) => { vaultUi.set({ sensitivity: s }); if (s !== vaultUi.note.sensitivity && !settings.autosave) toast(s === "encrypted" ? "Save the note to encrypt it" : s === "locked" ? "Save the note to lock it" : "Save the note to apply this") }} />
+      )}
       {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
       {dialogs.node}
       <UpdateNotice />
