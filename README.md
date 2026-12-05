@@ -48,12 +48,48 @@ firebase deploy --only firestore,storage,functions
 
 Set `VITE_FIREBASE_EMULATORS=1` to point the app at the emulators.
 
+## Releases
+
+Releases are made by hand: on GitHub, **Actions › Release › Run workflow**, enter a version (such as `0.2.0`) and an optional one-line summary. The workflow:
+
+1. bumps the version in `package.json` and `src-tauri/Cargo.toml`, adds it to `HISTORY.md`, commits `Release vX.Y.Z` to `main` and tags it
+2. builds the macOS universal `.dmg`, the Windows `.msi` and setup `.exe`, and a signed Android `.apk`
+3. publishes the release once all of them have built, and rebuilds the web app
+
+Installed desktop apps update themselves from the release's `latest.json`. The Android app checks GitHub for a newer release and offers to download the `.apk`.
+
+### Signing
+
+| Secret | What it is |
+|---|---|
+| `TAURI_SIGNING_PRIVATE_KEY` | The updater's private key (the file's contents). Its public key is in `src-tauri/tauri.conf.json` |
+| `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | Its password |
+| `ANDROID_KEYSTORE_BASE64` | The Android keystore, base64 encoded (`base64 -i notes-android.jks`) |
+| `ANDROID_KEYSTORE_PASSWORD` | The keystore password |
+| `ANDROID_KEY_ALIAS` | The key alias (`notes`) |
+| `ANDROID_KEY_PASSWORD` | The key password (the same as the keystore's, if left empty) |
+
+Keep the updater key and the Android keystore backed up somewhere safe. **If either is lost, installed apps can't take updates:** desktop apps would need reinstalling by hand, and Android would need the app uninstalled first (deleting its local data).
+
+Without the updater secrets, desktop releases still build, just without in-app updates. Without the Android secrets, there's no `.apk`.
+
+### Not signed by Apple or Microsoft
+
+The apps are ad hoc signed, not signed with an Apple Developer ID or a Windows code-signing certificate, and they aren't notarised. So:
+
+- **macOS:** the first time, right-click Notes in Applications and choose **Open** (or System Settings › Privacy & Security › Open Anyway). If an update can't install because macOS is running Notes from a locked copy, run `xattr -dr com.apple.quarantine /Applications/Notes.app` once.
+- **Windows:** SmartScreen warns about an unknown publisher. Choose **More info › Run anyway**.
+- **Android:** allow your browser or file manager to install apps when asked. Play Protect may ask you to confirm.
+
+Proper signing needs an Apple Developer account (about £79 a year) and a Windows certificate. With them, add the signing secrets that [tauri-action](https://github.com/tauri-apps/tauri-action) documents and remove `signingIdentity: "-"` from `tauri.conf.json`.
+
 ## Docs
 
 - [How sync works](docs/SYNC.md): local first storage, merging, conflicts and losing access
 - [Security model](docs/SECURITY.md): who can see what, and what can't be taken back
 - [REST API](docs/API.md): tokens, endpoints, webhooks and limits
 - [Home Assistant](docs/home-assistant.md): sensors, commands, automations and AI assistant examples
+- [Costs](COSTS.md): what Firebase costs, what keeps it low, and how to cap it
 
 ## Stack
 

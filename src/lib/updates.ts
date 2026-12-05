@@ -1,12 +1,16 @@
 import { useSyncExternalStore } from "react"
 import { APP_VERSION } from "./about"
-import { DOWNLOAD_URL, isDesktop } from "./platform"
+import { installerUrl, latestVersion } from "./download"
+import { DOWNLOAD_URL, isAndroidApp, isDesktop, openExternal } from "./platform"
 
 // ── Desktop updates ───────────────────────────────────────────────────────────
 // The desktop app asks GitHub Releases for latest.json, which the release
 // workflow publishes alongside signed update bundles. Updating downloads the
 // new version, swaps it in and restarts. The browser version updates itself,
 // so none of this runs there.
+//
+// Android has no updater: the app asks GitHub for the latest release and, if
+// it's newer, "Update now" downloads the .apk in the browser to install.
 
 export type UpdateStatus = "idle" | "checking" | "current" | "available" | "downloading" | "restarting" | "installed" | "error"
 
@@ -27,13 +31,29 @@ let pending: Update | null = null
 const subs = new Set<() => void>()
 const set = (s: UpdateState) => { state = s; subs.forEach((f) => f()) }
 
-export const canUpdate = isDesktop
+export const canUpdate = isDesktop || isAndroidApp
+
+/** True if version a is newer than b (1.10.0 > 1.9.3) */
+export function isNewer(a: string, b: string): boolean {
+  const x = a.replace(/^v/, "").split(".").map(Number), y = b.replace(/^v/, "").split(".").map(Number)
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
+  return false
+}
+
+async function checkAndroid(): Promise<UpdateState> {
+  set({ status: "checking" })
+  const v = await latestVersion()
+  if (!v) set({ status: "current" })
+  else set(isNewer(v, APP_VERSION) ? { status: "available", version: v } : { status: "current" })
+  return state
+}
 export const RELEASES_URL = DOWNLOAD_URL
 
 /** Asks GitHub whether there's a newer version. Resolves to the new state */
 export async function checkForUpdate(): Promise<UpdateState> {
   if (!canUpdate) return state
   if (state.status === "checking" || state.status === "downloading" || state.status === "restarting") return state
+  if (isAndroidApp) return checkAndroid()
   set({ status: "checking" })
   try {
     const { check } = await import("@tauri-apps/plugin-updater")
@@ -58,6 +78,10 @@ export function setUpdateGuard(fn: () => Promise<boolean>) { beforeInstall = fn 
 
 /** Downloads the new version, installs it over this one and restarts */
 export async function installUpdate() {
+  if (isAndroidApp) {
+    if (state.version) await openExternal(installerUrl(state.version, "android"))
+    return
+  }
   if (!pending) return
   if (!await beforeInstall()) return
   if (!pending) return

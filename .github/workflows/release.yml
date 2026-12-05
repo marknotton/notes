@@ -1,0 +1,233 @@
+# Makes a release, by hand: Actions › Release › Run workflow, with a version.
+#
+# 1. Bumps the version (package.json, Cargo.toml), adds it to HISTORY.md,
+#    commits "Release vX.Y.Z" to main and tags it.
+# 2. Builds in parallel: macOS universal .dmg, Windows .msi and setup .exe,
+#    and a signed Android .apk, all attached to a draft release.
+# 3. Publishes the release once every build has worked. Desktop apps update
+#    themselves from its latest.json; the Android app offers the new .apk.
+#
+# Secrets (Settings › Secrets and variables › Actions), see README › Releases:
+#   TAURI_SIGNING_PRIVATE_KEY, TAURI_SIGNING_PRIVATE_KEY_PASSWORD (the public key is in tauri.conf.json)
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Without the updater secrets, desktop builds have no in-app updates. Without
+# the Android secrets, there's no .apk in the release.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version, such as 0.2.0"
+        required: true
+      notes:
+        description: "What's new (one line, optional)"
+        required: false
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+  VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+  VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+  VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+  VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+  VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+  VITE_FIREBASE_REGION: ${{ vars.VITE_FIREBASE_REGION }}
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.bump.outputs.tag }}
+      release_id: ${{ steps.release.outputs.id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: bump
+        name: Bump the version
+        env:
+          VERSION: ${{ inputs.version }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          node -e '
+            const fs = require("fs")
+            const v = process.env.VERSION.trim().replace(/^v/, "")
+            if (!/^\d+\.\d+\.\d+$/.test(v)) { console.error(`"${v}" isn't a version like 1.2.3`); process.exit(1) }
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"))
+            const newer = (a, b) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return false }
+            if (!newer(v, pkg.version)) { console.error(`${v} must be newer than ${pkg.version}`); process.exit(1) }
+            pkg.version = v
+            fs.writeFileSync("package.json", JSON.stringify(pkg, null, 2) + "\n")
+            const cargo = "src-tauri/Cargo.toml"
+            fs.writeFileSync(cargo, fs.readFileSync(cargo, "utf8").replace(/^version = ".*"$/m, `version = "${v}"`))
+            const lock = "src-tauri/Cargo.lock"
+            fs.writeFileSync(lock, fs.readFileSync(lock, "utf8").replace(/(\[\[package\]\]\nname = "notes"\nversion = )".*"/, `$1"${v}"`))
+            const date = new Date().toISOString().slice(0, 10)
+            const notes = (process.env.NOTES || "").trim()
+            const old = fs.existsSync("HISTORY.md") ? fs.readFileSync("HISTORY.md", "utf8").replace(/^# History\n+/, "") : ""
+            fs.writeFileSync("HISTORY.md", `# History\n\n## v${v} (${date})\n\n${notes ? `- ${notes}\n` : "- Updates and fixes\n"}\n${old}`)
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=v${v}\nversion=${v}\n`)
+          '
+      - name: Commit and tag
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json src-tauri/Cargo.toml src-tauri/Cargo.lock HISTORY.md
+          git commit -m "Release ${{ steps.bump.outputs.tag }}"
+          git tag "${{ steps.bump.outputs.tag }}"
+          git push origin main "${{ steps.bump.outputs.tag }}"
+      - id: release
+        name: Draft the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.bump.outputs.tag }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          body="${NOTES:-Updates and fixes.}
+
+          **Downloads:** \`.dmg\` for macOS (Apple silicon and Intel), \`-setup.exe\` or \`.msi\` for Windows, \`.apk\` for Android. Or use the web app at https://notes.marknotton.uk.
+
+          The apps aren't signed by Apple or Microsoft, so the first time you open them: on a Mac, right-click Notes and choose Open; on Windows, choose More info › Run anyway; on Android, allow installing from your browser. After that they update themselves."
+          gh release create "$TAG" --draft --verify-tag --title "Notes $TAG" --notes "$body"
+          echo "id=$(gh api repos/${{ github.repository }}/releases --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -1)" >> "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            args: --target universal-apple-darwin
+          - platform: windows-latest
+            args: ""
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: corepack enable
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: yarn install --immutable
+      # With the signing secrets set, the build also makes signed update bundles
+      # and a latest.json, which installed apps check against
+      - name: Turn on signed updates
+        shell: bash
+        env:
+          PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "$PRIVATE_KEY" ]; then
+            node -e '
+              const fs = require("fs"), p = "src-tauri/tauri.conf.json", c = JSON.parse(fs.readFileSync(p, "utf8"))
+              c.bundle.createUpdaterArtifacts = true
+              fs.writeFileSync(p, JSON.stringify(c, null, 2))
+            '
+            echo "Signed updates on"
+          else
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY isn't set, so this release has no in-app updates"
+          fi
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          releaseId: ${{ needs.prepare.outputs.release_id }}
+          includeUpdaterJson: true
+          updaterJsonPreferNsis: true
+          args: ${{ matrix.args }}
+
+  android:
+    needs: prepare
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for signing secrets
+        id: secrets
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::ANDROID_KEYSTORE_BASE64 isn't set, so this release has no Android app"; fi
+      - uses: actions/checkout@v4
+        if: steps.secrets.outputs.ok
+        with:
+          ref: ${{ needs.prepare.outputs.tag }}
+      - uses: actions/setup-node@v4
+        if: steps.secrets.outputs.ok
+        with:
+          node-version: 22
+      - run: corepack enable
+        if: steps.secrets.outputs.ok
+      - uses: actions/setup-java@v4
+        if: steps.secrets.outputs.ok
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.secrets.outputs.ok
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: swatinem/rust-cache@v2
+        if: steps.secrets.outputs.ok
+        with:
+          workspaces: src-tauri
+      - run: yarn install --immutable
+        if: steps.secrets.outputs.ok
+      - name: Write the keystore
+        if: steps.secrets.outputs.ok
+        working-directory: src-tauri/gen/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/notes.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/notes.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=${KEY_PASSWORD:-$STORE_PASSWORD}"
+          } > keystore.properties
+      - name: Build the APK
+        if: steps.secrets.outputs.ok
+        run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" yarn tauri android build --apk
+      - name: Attach it to the release
+        if: steps.secrets.outputs.ok
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-release.apk" | head -1)
+          [ -n "$apk" ] || { echo "No signed APK was built"; exit 1; }
+          cp "$apk" "Notes_${TAG#v}_android.apk"
+          gh release upload "$TAG" "Notes_${TAG#v}_android.apk" --clobber
+
+  publish:
+    needs: [prepare, desktop, android]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release edit "${{ needs.prepare.outputs.tag }}" --repo "${{ github.repository }}" --draft=false --latest
+          # The release commit was pushed by this workflow, which doesn't start
+          # other workflows, so rebuild the web app with the new version by hand
+          gh workflow run pages.yml --repo "${{ github.repository }}" --ref main

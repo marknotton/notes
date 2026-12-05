@@ -19,3 +19,6 @@ Working notes and gotchas for this repo. Keep them short and true.
 - New network origins must be added to the CSP in `src-tauri/tauri.conf.json`.
 - Android share sheet: `ShareBridge.kt` calls Rust through JNI. The Rust function name `Java_studio_yello_notes_ShareBridge_deliver` must match the Kotlin package and object, so renaming either breaks sharing silently.
 - `src-tauri/gen/android` is committed, but its `generated/`, `jniLibs` and `tauri.properties` are rebuilt by Tauri and ignored.
+- Releases only come from the Release workflow (Actions › Release), which bumps versions, tags and publishes. Don't tag by hand. Its commit doesn't trigger other workflows (GITHUB_TOKEN), so it starts the Pages build itself.
+- The updater public key lives in `tauri.conf.json`; the private key and the Android keystore are secrets and kept outside the repo. Losing either means installed apps can't update.
+- Encrypted notes must go through `Vault.save` (`src/lib/crypto/vault.ts`); `NoteStore.put` throws if an encrypted note still has plain text.
