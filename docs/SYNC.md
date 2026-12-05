@@ -75,3 +75,7 @@ Click the status to sync now. Cards with unsent changes show a small dot.
 - `src/lib/sync/engine.test.ts`: sending, coalescing, retried writes after a lost reply, merging across two devices, conflict copies, checklist tombstones, deleted notes and lost access, against a fake Firestore.
 - `shared/merge.test.ts`: the merge rules.
 - `tests/rules/firestore.test.ts`: the security rules, against the Firestore emulator (`yarn test:rules`).
+
+## Pictures
+
+Pictures are shrunk on the device (longest side 2048px, WebP) and saved to the `blobs` store straight away, so they show at once and work offline. The note records each picture with `path: null`. Once the note has reached the server, the uploader sends the file to Storage at `notes/{noteId}/{pictureId}` and fills in the path; merges always keep a path that either side has set. Other devices download pictures with `getBlob`, which goes through the Storage security rules (so access ends when sharing does), then keep a local copy. Removing a picture from a note deletes its file on the server once the change is saved. Pictures made while signed out move into your account with your notes.

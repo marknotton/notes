@@ -1,0 +1,8 @@
+[
+  {
+    "origin": ["https://notes.marknotton.uk", "http://localhost:1420", "tauri://localhost", "http://tauri.localhost", "https://tauri.localhost"],
+    "method": ["GET"],
+    "responseHeader": ["Content-Type", "Authorization"],
+    "maxAgeSeconds": 3600
+  }
+]

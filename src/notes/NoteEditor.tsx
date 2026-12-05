@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { contentDiffers, same } from "../../shared/merge"
 import { liveItems, type ChecklistItem, type Note, type RichNode } from "../../shared/model"
 import { noteToMarkdown, richToText, textToRich } from "../../shared/text"
-import { IconArchive, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPaperclip, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
+import { IconArchive, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
 import { backgroundCss, colourVar } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { copyText, errorMessage } from "../lib/platform"
@@ -19,6 +19,7 @@ import { isEmptyNote } from "./view"
 import { LinkPreviewCard } from "./LinkPreviewCard"
 import { AttachmentStrip } from "./AttachmentStrip"
 import { editorHooks } from "./editorHooks"
+import { addImages } from "../lib/attachments"
 
 // ── The note editor ───────────────────────────────────────────────────────────
 // Edits a draft copy. Save (⌘S) writes it to this device straight away; sync
@@ -66,6 +67,13 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
   const live = store.get(note.id)
   useEffect(() => {
     if (!live || same(live, original)) return
+    if (onlyPathsChanged(original, live)) {
+      // A picture finished uploading: take the paths without disturbing the draft
+      const path = (id: string) => live.attachments.find((a) => a.id === id)?.path ?? null
+      setOriginal(live)
+      setDraft((d) => ({ ...d, rev: live.rev, recentOps: live.recentOps, attachments: d.attachments.map((a) => (a.path ? a : { ...a, path: path(a.id) })) }))
+      return
+    }
     if (!dirty) { setOriginal(live); setDraft(live); setRemoteChanged(false) }
     else setRemoteChanged(true)
   }, [live]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -146,6 +154,15 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
     return false
   })
 
+  // Pictures: shrunk and saved on this device at once, uploaded once the note syncs
+  const fileInput = useRef<HTMLInputElement>(null)
+  const [dropping, setDropping] = useState(false)
+  const attach = async (files: File[]) => {
+    const { added, skipped } = await addImages(store, note.id, files)
+    if (added.length) setDraft((d) => ({ ...d, attachments: [...d.attachments, ...added] }))
+    if (skipped.length) toast(skipped.join(". "), { kind: "error" })
+  }
+
   const pickReminder = (current: number | null) => new Promise<number | null | undefined>((resolve) => setReminderFor({ current, resolve }))
 
   // Switching between text and checklist. The note as it was before the switch
@@ -202,9 +219,21 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
 
   return (
     <div className="modal-backdrop editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) void close() }}>
-      <div className={`editor${draft.colour !== "default" ? " editor--coloured" : ""}`} role="dialog" aria-modal="true" aria-label="Edit note"
+      <div className={`editor${draft.colour !== "default" ? " editor--coloured" : ""}${dropping ? " is-dropping" : ""}`} role="dialog" aria-modal="true" aria-label="Edit note"
         style={{ background: colourVar(draft.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
+        onPaste={(e) => {
+          const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"))
+          if (files.length) { e.preventDefault(); void attach(files) }
+        }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true) } }}
+        onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false) }}
+        onDrop={(e) => {
+          setDropping(false)
+          const files = [...e.dataTransfer.files]
+          if (files.length) { e.preventDefault(); void attach(files) }
+        }}
         >
+        <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void attach(f) }} />
 
         {remoteChanged && (
           <div className="banner banner--warning editor__banner">
@@ -215,6 +244,12 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
           <div className="banner editor__banner"><IconAlert /> <span>This is a conflict copy: the text couldn't be merged automatically. Compare it with the original, keep what you need, then delete this copy.</span></div>
         )}
         {error && <div className="banner banner--error editor__banner"><IconAlert /> <span>Couldn't save on this device: {error}</span> <button className="btn btn--sm btn--secondary" onClick={() => void save()}>Try again</button></div>}
+
+        {draft.attachments.length > 0 && (
+          <div className="editor__pics">
+            <AttachmentStrip note={draft} onRemove={(id: string) => set({ attachments: draft.attachments.filter((a) => a.id !== id) })} />
+          </div>
+        )}
 
         <div className="editor__head">
           <input className="editor__title" placeholder="Title" value={draft.title} maxLength={300} onChange={(e) => set({ title: e.target.value })}
@@ -232,7 +267,6 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
               {draft.links.map((l) => <LinkPreviewCard key={l.url} link={l} onRemove={() => set({ links: draft.links.filter((x) => x.url !== l.url) })} />)}
             </div>
           )}
-          {draft.attachments.length > 0 && <AttachmentStrip note={draft} onRemove={(id: string) => set({ attachments: draft.attachments.filter((a) => a.id !== id) })} />}
         </div>
 
         <div className="editor__meta">
@@ -248,7 +282,7 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
             <button className="btn btn--icon" aria-label="Colour and background" title="Colour and background" onClick={(e) => colourPop.open(e.currentTarget)}><IconPalette /></button>
             <button className="btn btn--icon" aria-label="Labels" title="Labels" onClick={(e) => labelPop.open(e.currentTarget)}><IconLabel /></button>
             {onShare && <button className="btn btn--icon" aria-label="Share and groups" title="Share and groups" onClick={() => onShare(draft)}><IconUsers /></button>}
-            {editorHooks.attach && <button className="btn btn--icon" aria-label="Attach a file" title="Attach a file" onClick={() => editorHooks.attach?.(draft, set)}><IconPaperclip /></button>}
+            <button className="btn btn--icon" aria-label="Add pictures" title="Add pictures (or paste or drop them)" onClick={() => fileInput.current?.click()}><IconImage /></button>
             {editorHooks.addLink && <button className="btn btn--icon" aria-label="Add a link preview" title="Add a link preview" onClick={() => editorHooks.addLink?.(draft, set, dialogs)}><IconLink /></button>}
             <button className="btn btn--icon" aria-label={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} title={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} onClick={draft.type === "checklist" ? toText : toChecklist}>{draft.type === "checklist" ? <IconText /> : <IconList />}</button>
             <button className="btn btn--icon" aria-label={draft.archived ? "Restore from archive" : "Archive"} title={draft.archived ? "Restore from archive" : "Archive"} onClick={() => set({ archived: !draft.archived })}>{draft.archived ? <IconUnarchive /> : <IconArchive />}</button>
@@ -295,6 +329,12 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
       {reminderFor && <ReminderDialog current={reminderFor.current} onDone={(v) => { reminderFor.resolve(v); setReminderFor(null) }} />}
     </div>
   )
+}
+
+/** Whether two versions differ only by attachments gaining their upload path */
+function onlyPathsChanged(a: Note, b: Note) {
+  const strip = (n: Note) => ({ ...n, attachments: n.attachments.map((x) => ({ ...x, path: null })), rev: 0, recentOps: [], updatedAt: 0, updatedBy: null })
+  return !same(a.attachments, b.attachments) && same(strip(a), strip(b))
 }
 
 export { textToRich }

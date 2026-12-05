@@ -10,7 +10,7 @@ import type { Note } from "../../../shared/model"
 // base:   the last server copy of each note, the common ancestor for merges
 // outbox: at most one pending change per note (coalesced), see sync.ts
 // meta:   sync cursor, labels and other small values
-// blobs:  attachment files waiting to upload
+// blobs:  attachment files: waiting to upload, or a local copy once uploaded
 
 export interface OutboxOp {
   noteId: string
@@ -24,7 +24,11 @@ export interface OutboxOp {
   lastError: string | null
 }
 
-export interface PendingBlob { id: string, noteId: string, blob: Blob, name: string, mime: string, queuedAt: number }
+/**
+ * An attachment's file on this device. Waiting to upload while `uploaded` is
+ * false; afterwards it stays as a local copy so pictures show offline.
+ */
+export interface PendingBlob { id: string, noteId: string, blob: Blob, name: string, mime: string, queuedAt: number, uploaded?: boolean }
 
 interface NotesSchema extends DBSchema {
   notes: { key: string, value: Note }

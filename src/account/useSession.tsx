@@ -8,6 +8,7 @@ import { firebase } from "../lib/firebase"
 import { deleteNotesDb } from "../lib/store/db"
 import { NoteStore } from "../lib/store/noteStore"
 import { SyncEngine } from "../lib/sync/engine"
+import { copyBlobs, Uploader } from "../lib/attachments"
 
 // ── One account at a time ─────────────────────────────────────────────────────
 // Each account gets its own IndexedDB database (notes-<uid>): notes, the base
@@ -45,6 +46,7 @@ export function useSession(user: User | null, ready: boolean, dialogs: ReturnTyp
     let s: NoteStore | null = null
     let e: SyncEngine | null = null
     let offAcl: (() => void) | null = null
+    let up: Uploader | null = null
 
     void (async () => {
       // A different account (or none) than last time: the old one's data goes
@@ -59,6 +61,8 @@ export function useSession(user: User | null, ready: boolean, dialogs: ReturnTyp
         e.on.conflict = (n) => toast(`Two devices changed "${n.title || "a note"}" at once. Both versions are kept`)
         e.on.lostAccess = (n) => toast(`You no longer have access to a shared note. Your unsent changes were saved as "${n.title}"`)
         e.start()
+        up = new Uploader(s)
+        up.start()
         // Losing access anywhere bumps users/{uid}.aclVersion: check at once
         let first = true
         offAcl = onSnapshot(doc(firebase().db, "users", uid), () => { if (!first) void e?.manifest(); first = false }, () => {})
@@ -71,6 +75,7 @@ export function useSession(user: User | null, ready: boolean, dialogs: ReturnTyp
     return () => {
       live = false
       offAcl?.()
+      up?.stop()
       e?.stop()
       s?.close()
       setStore(null)
@@ -125,9 +130,12 @@ export async function moveLocalNotes(account: NoteStore) {
   const local = await NoteStore.open("local", null)
   const notes = local.getSnapshot().filter((n) => !n.deletedAt)
   local.close()
+  const from = await NoteStore.open("local", null)
   for (const n of notes) {
-    await account.put({ ...n, ownerUid: account.uid, readers: [], sharedWith: [], groupIds: [], rev: 0, recentOps: [] })
+    await copyBlobs(from, account, n.id)
+    await account.put({ ...n, ownerUid: account.uid, readers: [], sharedWith: [], groupIds: [], people: {}, rev: 0, recentOps: [], attachments: n.attachments.map((a) => ({ ...a, path: null })) })
   }
+  from.close()
   await deleteNotesDb("local")
   return notes.length
 }

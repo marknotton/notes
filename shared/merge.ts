@@ -108,7 +108,9 @@ export function mergeNotes(base: Note, local: Note, remote: Note): MergeResult {
   for (const f of SCALARS) m[f] = mergeScalar(base[f], local[f], remote[f])
   for (const f of SETS) m[f] = mergeSet(base[f], local[f], remote[f])
   merged.items = mergeItems(base.items, local.items, remote.items)
-  merged.attachments = mergeById(base.attachments, local.attachments, remote.attachments)
+  // An attachment's path is set once its upload finishes, on whichever side did it: keep it
+  merged.attachments = mergeById(base.attachments, local.attachments, remote.attachments).map((a) =>
+    a.path ? a : { ...a, path: remote.attachments.find((r) => r.id === a.id)?.path ?? local.attachments.find((l) => l.id === a.id)?.path ?? null })
   merged.links = mergeById(
     base.links.map((x) => ({ ...x, id: x.url })),
     local.links.map((x) => ({ ...x, id: x.url })),

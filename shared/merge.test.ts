@@ -112,3 +112,16 @@ describe("text helpers", () => {
     expect(searchScore({ ...n, sensitivity: "encrypted" }, searchTerms("cafe"))).toBe(0)
   })
 })
+
+describe("attachments", () => {
+  it("keeps an upload path set on either side", async () => {
+    const { newNote } = await import("./model")
+    const pic = { id: "p1", name: "a.webp", mime: "image/webp", size: 10, path: null }
+    const base = newNote("n", { attachments: [pic] })
+    const local = { ...base, title: "Edited" }
+    const remote = { ...base, attachments: [{ ...pic, path: "notes/n/p1" }] }
+    const { merged } = mergeNotes(base, local, remote)
+    expect(merged.title).toBe("Edited")
+    expect(merged.attachments[0].path).toBe("notes/n/p1")
+  })
+})

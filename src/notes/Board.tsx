@@ -14,6 +14,7 @@ import { NoteCard, type CardActions } from "./NoteCard"
 import { NoteEditor } from "./NoteEditor"
 import { NoteGrid } from "./NoteGrid"
 import { Sidebar, type GroupNav } from "./Sidebar"
+import { AttachmentStore } from "../lib/attachments"
 import { LabelsDialog } from "./LabelsDialog"
 import { NO_FILTERS, allLabels, filterNotes, sections, type Filters, type View } from "./view"
 import { newNote } from "../../shared/model"
@@ -149,7 +150,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const filtering = filters.colour || filters.type || filters.hasAttachments || filters.hasLinks
 
   return (
-    <>
+    <AttachmentStore.Provider value={store}>
       <header className="topbar">
         <button className="btn btn--icon" aria-label="Menu" title="Show or hide the sidebar" onClick={() => (matchMedia("(max-width: 760px)").matches ? setMobileNav(true) : update({ sidebarOpen: !settings.sidebarOpen }))}><IconMenu /></button>
         {hooks.brand}
@@ -267,7 +268,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       )}
 
       {showLabels && <LabelsDialog store={store} labels={labels} onClose={() => setShowLabels(false)} />}
-    </>
+    </AttachmentStore.Provider>
   )
 }
 

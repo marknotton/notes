@@ -170,6 +170,7 @@ export class NoteStore {
       await tx.objectStore("notes").delete(id)
       await tx.objectStore("outbox").delete(id)
       await tx.done
+      await this.dropBlobs(id)
       this.notes.delete(id)
       this.pending.delete(id)
       this.emit()
@@ -177,6 +178,15 @@ export class NoteStore {
       return
     }
     await this.put({ ...cur, deletedAt: Date.now(), title: "", body: null, bodyText: "", items: [], attachments: [], links: [], cipher: null })
+    await this.dropBlobs(id)
+  }
+
+  /** Deletes a note's attachment files from this device */
+  async dropBlobs(noteId: string) {
+    const keys = await this.db.getAllKeysFromIndex("blobs", "byNote", noteId)
+    if (!keys.length) return
+    const tx = this.db.transaction("blobs", "readwrite")
+    await Promise.all([...keys.map((k) => tx.store.delete(k)), tx.done])
   }
 
   /** Empties the bin, and removes notes binned more than 30 days ago */
