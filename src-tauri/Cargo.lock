@@ -2284,7 +2284,7 @@ dependencies = [
 
 [[package]]
 name = "notes"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "jni 0.21.1",
  "serde",

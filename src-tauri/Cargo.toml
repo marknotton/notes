@@ -1,6 +1,6 @@
 [package]
 name = "notes"
-version = "0.1.0"
+version = "0.2.0"
 description = "Local-first notes that sync across your devices"
 authors = ["Mark Notton"]
 edition = "2021"
