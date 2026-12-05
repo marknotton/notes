@@ -17,3 +17,5 @@ Working notes and gotchas for this repo. Keep them short and true.
 - Deep-linkable pages (`/invite/`, `/auth/native/`) are real HTML entry points in `vite.config.ts`, so GitHub Pages serves them with a 200 on direct navigation and refresh. Use query strings (`/invite/?id=…`), never path params.
 - Tauri reads its version from `package.json`, but `src-tauri/Cargo.toml` has its own that must be bumped too (the release workflow does both).
 - New network origins must be added to the CSP in `src-tauri/tauri.conf.json`.
+- Android share sheet: `ShareBridge.kt` calls Rust through JNI. The Rust function name `Java_studio_yello_notes_ShareBridge_deliver` must match the Kotlin package and object, so renaming either breaks sharing silently.
+- `src-tauri/gen/android` is committed, but its `generated/`, `jniLibs` and `tauri.properties` are rebuilt by Tauri and ignored.

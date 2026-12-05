@@ -13,3 +13,4 @@ export const saveSettings = (json: string) => invoke<void>("save_settings", { js
 export const setUnsaved = (unsaved: boolean) => invoke<void>("set_unsaved", { unsaved })
 export const quitApp = () => invoke<void>("quit_app")
 export const takePendingShare = () => invoke<SharePayload[]>("take_pending_share")
+export const readSharedFile = (name: string) => invoke<ArrayBuffer>("read_shared_file", { name })

@@ -22,6 +22,17 @@ yarn build        # type-check and build
 
 Rust tests: `cargo test --manifest-path src-tauri/Cargo.toml`.
 
+### Android
+
+Needs Android Studio's SDK and NDK (`ANDROID_HOME`, `NDK_HOME`), Java 17+ and the Rust Android targets (`rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android`).
+
+```bash
+yarn android:dev                                         # run on a connected phone or emulator
+yarn tauri android build --apk --debug --target aarch64  # debug APK
+```
+
+The Android project in `src-tauri/gen/android` is committed. Sharing to Notes from other apps goes through `ShareBridge.kt`, which hands the content to Rust over JNI.
+
 ### Firebase
 
 Without Firebase config the app runs fully on the device, signed out. To turn on accounts and sync, copy `.env.example` to `.env.local` and fill in the `VITE_FIREBASE_*` values from your Firebase web app.

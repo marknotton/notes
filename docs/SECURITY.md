@@ -44,6 +44,10 @@ An encrypted note's title, text, checklist and links are encrypted on your devic
 - **Limits.** Encrypted notes can't be searched, read or changed by the API, or opened by people you share with. Labels, colour, pin, dates and sharing stay readable, so the app can sort and sync them. Pictures aren't encrypted, so a note with pictures can't be encrypted.
 - **If you lose both your passphrase and your recovery key, encrypted notes can't be recovered by anyone.**
 
+## Link previews
+
+Link previews are fetched by the `unfurl` Cloud Function, never by other people's devices, so the page sees Google's servers rather than you. It needs an account, is rate limited per person (best effort), and caches results for 7 days. To stop it being used to reach private networks, it only fetches `http`/`https` on standard ports, refuses links with credentials, resolves the host and refuses any private, loopback, link-local or reserved address, connects to the address it checked (so DNS can't change in between), re-checks every redirect (5 at most), and stops after 2 MB or 8 seconds. Encrypted notes never ask for previews, since that would send the link to the server.
+
 ## Reporting a problem
 
 Open a private security advisory on the GitHub repository.

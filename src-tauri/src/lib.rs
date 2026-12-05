@@ -7,16 +7,20 @@
 use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Mutex, OnceLock};
 
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, State};
+use tauri::{AppHandle, Emitter, Manager, RunEvent};
 
 // ── Shared state ──────────────────────────────────────────────────────────────
 
-/// Content shared to the app (Android share sheet) before the UI was ready to
+/// Content shared to the app (Android share sheet) before the page was ready to
 /// receive it. The page drains this once on start-up with `take_pending_share`.
-type PendingShares = Arc<Mutex<Vec<SharePayload>>>;
+/// Global because the Android activity hands shares over through JNI, possibly
+/// before the Tauri app has finished starting.
+static PENDING_SHARES: Mutex<Vec<SharePayload>> = Mutex::new(Vec::new());
+static APP: OnceLock<AppHandle> = OnceLock::new();
+static PAGE_READY: AtomicBool = AtomicBool::new(false);
 
 const SETTINGS_FILE: &str = "settings.json";
 const MAX_SETTINGS_BYTES: u64 = 1024 * 1024;
@@ -102,15 +106,51 @@ fn save_settings(app: AppHandle, json: String) -> Result<(), String> {
 // ── Commands: shared content ──────────────────────────────────────────────────
 
 #[tauri::command]
-fn take_pending_share(state: State<'_, PendingShares>) -> Vec<SharePayload> {
-    std::mem::take(&mut *state.lock().unwrap())
+fn take_pending_share() -> Vec<SharePayload> {
+    PAGE_READY.store(true, Ordering::SeqCst);
+    std::mem::take(&mut *PENDING_SHARES.lock().unwrap())
 }
 
-/// Called by the Android activity (via the share bridge) or tests: queues the
-/// payload for a cold start and tells a running page straight away.
-pub fn deliver_share(app: &AppHandle, payload: SharePayload) {
-    app.state::<PendingShares>().lock().unwrap().push(payload.clone());
-    let _ = app.emit("share:received", payload);
+/// Called by the Android share bridge: hands the payload to a running page, or
+/// queues it until the page asks (cold start).
+pub fn deliver_share(payload: SharePayload) {
+    if PAGE_READY.load(Ordering::SeqCst) {
+        if let Some(app) = APP.get() {
+            let _ = app.emit("share:received", payload);
+            return;
+        }
+    }
+    PENDING_SHARES.lock().unwrap().push(payload);
+}
+
+/// The Kotlin side of the bridge: `ShareBridge.deliver(json)` in the Android
+/// project. The JSON is a SharePayload; files are copies in the app's cache.
+#[cfg(target_os = "android")]
+#[no_mangle]
+pub extern "system" fn Java_studio_yello_notes_ShareBridge_deliver(
+    mut env: jni::JNIEnv,
+    _class: jni::objects::JClass,
+    json: jni::objects::JString,
+) {
+    let Ok(text) = env.get_string(&json) else { return };
+    let text: String = text.into();
+    if let Ok(payload) = serde_json::from_str::<SharePayload>(&text) {
+        deliver_share(payload);
+    }
+}
+
+/// Reads a shared file the Android bridge copied into the app's cache
+/// (`<cache>/shared/`). Nothing outside that folder can be read.
+#[tauri::command]
+fn read_shared_file(app: AppHandle, name: String) -> Result<tauri::ipc::Response, String> {
+    let dir = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("shared");
+    if name.is_empty() || name.contains('/') || name.contains('\\') || name.starts_with('.') {
+        return Err("Not a shared file".into());
+    }
+    let path = dir.join(&name);
+    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+    let _ = fs::remove_file(&path);
+    Ok(tauri::ipc::Response::new(bytes))
 }
 
 // ── Unsaved changes guard ─────────────────────────────────────────────────────
@@ -248,14 +288,11 @@ fn build_menu(app: &tauri::App) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let pending: PendingShares = Arc::new(Mutex::new(Vec::new()));
-
     #[allow(unused_mut)]
     let mut builder = tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
-        .plugin(tauri_plugin_deep_link::init())
-        .manage(pending);
+        .plugin(tauri_plugin_deep_link::init());
 
     #[cfg(desktop)]
     {
@@ -268,6 +305,7 @@ pub fn run() {
 
     let app = builder
         .setup(|_app| {
+            let _ = APP.set(_app.handle().clone());
             #[cfg(desktop)]
             build_menu(_app)?;
             Ok(())
@@ -276,6 +314,7 @@ pub fn run() {
             load_settings,
             save_settings,
             take_pending_share,
+            read_shared_file,
             set_unsaved,
             quit_app
         ])

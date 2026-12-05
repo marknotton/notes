@@ -8,7 +8,7 @@ import { UpdateNotice } from "./components/Updates"
 import { useAppSettings } from "./hooks/useAppSettings"
 import { IconGear, Logo } from "./icons"
 import { listenForCommands, useCommands } from "./lib/commands"
-import { listenFor, listenForQuit, listenForShare, quitApp, setUnsavedGuard, type SharePayload } from "./lib/platform"
+import { listenFor, listenForQuit, listenForShare, quitApp, sharedFiles, setUnsavedGuard, type SharePayload } from "./lib/platform"
 import { useAppearance } from "./lib/theme"
 import { setUpdateGuard } from "./lib/updates"
 import { backgroundCss } from "./lib/backgrounds"
@@ -30,6 +30,7 @@ import { toast } from "./components/Toasts"
 import { newNote, type Note } from "../shared/model"
 import { textToRich } from "../shared/text"
 import { Vault } from "./lib/crypto/vault"
+import { addImages } from "./lib/attachments"
 import { SecurityPanel } from "./security/SecurityPanel"
 import { SensitivityDialog, UnlockDialog } from "./security/SecurityDialogs"
 import { useVaultVersion } from "./security/useVault"
@@ -81,8 +82,17 @@ export default function App() {
   // Shared content (Android share sheet, PWA share target) and ?new= shortcuts
   useEffect(() => {
     if (!store) return
-    const fromShare = (p: SharePayload) => setOpenRequest({ note: noteFromShare(p, store.uid), isNew: true })
-    const off = listenForShare(fromShare)
+    const fromShare = async (p: SharePayload) => {
+      const note = noteFromShare(p, store.uid)
+      const files = await sharedFiles(p)
+      if (files.length) {
+        const { added, skipped } = await addImages(store, note.id, files)
+        note.attachments = added
+        if (skipped.length) toast(skipped.join(". "), { kind: "error" })
+      }
+      setOpenRequest({ note, isNew: true })
+    }
+    const off = listenForShare((p) => void fromShare(p))
     const params = new URLSearchParams(location.search)
     const kind = params.get("new")
     if (kind === "note" || kind === "list") {

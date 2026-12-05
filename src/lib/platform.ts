@@ -100,6 +100,22 @@ export async function copyText(text: string) {
 
 // ── Shared content (Android share sheet, PWA share target) ───────────────────
 
+const MIME_BY_EXT: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic", heif: "image/heif", avif: "image/avif" }
+
+/** Pictures shared from another app (Android), read once from the app's cache */
+export async function sharedFiles(p: SharePayload): Promise<File[]> {
+  if (!isTauri || !p.files.length) return []
+  const out: File[] = []
+  for (const name of p.files) {
+    try {
+      const bytes = await native.readSharedFile(name)
+      const ext = name.split(".").pop()?.toLowerCase() ?? ""
+      out.push(new File([bytes], `shared.${ext}`, { type: MIME_BY_EXT[ext] ?? p.mime ?? "image/*" }))
+    } catch { /* gone or unreadable */ }
+  }
+  return out
+}
+
 export interface SharePayload { text?: string | null, subject?: string | null, files: string[], mime?: string | null }
 
 /** Calls `fn` for content shared before start-up and for anything shared later */

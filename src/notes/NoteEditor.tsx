@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { contentDiffers, same } from "../../shared/merge"
-import { liveItems, type ChecklistItem, type Note, type RichNode } from "../../shared/model"
+import { liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { noteToMarkdown, richToText, textToRich } from "../../shared/text"
 import { IconArchive, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
 import { backgroundCss, colourVar } from "../lib/backgrounds"
@@ -17,6 +17,7 @@ import { RichEditor } from "./RichEditor"
 import { formatEdited, formatWhen } from "./format"
 import { isEmptyNote } from "./view"
 import { LinkPreviewCard } from "./LinkPreviewCard"
+import { MAX_LINKS, fetchPreview, isUrl } from "../lib/unfurl"
 import { AttachmentStrip } from "./AttachmentStrip"
 import { editorHooks } from "./editorHooks"
 import { addImages } from "../lib/attachments"
@@ -84,6 +85,21 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
   }, [live]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = useCallback((p: Partial<Note>) => setDraft((d) => ({ ...d, ...p })), [])
+
+  // Fill in previews for links that don't have one yet (not for encrypted notes: that would send the link to the server)
+  const tried = useRef(new Set<string>())
+  useEffect(() => {
+    if (draft.sensitivity === "encrypted") return
+    for (const l of draft.links) {
+      if (l.title || tried.current.has(l.url)) continue
+      tried.current.add(l.url)
+      void fetchPreview(l.url).then((p) => {
+        if (!p || (!p.title && !p.description && !p.image)) return
+        const filled = Object.fromEntries(Object.entries({ ...p, url: l.url }).filter(([, v]) => v)) as unknown as LinkPreview
+        setDraft((d) => ({ ...d, links: d.links.map((x) => (x.url === l.url && !x.title ? filled : x)) }))
+      })
+    }
+  }, [draft.links, draft.sensitivity])
 
   const save = useCallback(async (): Promise<boolean> => {
     if (saving.current) await saving.current
@@ -240,7 +256,10 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
         style={{ background: colourVar(draft.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
         onPaste={(e) => {
           const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"))
-          if (files.length) { e.preventDefault(); void attach(files) }
+          if (files.length) { e.preventDefault(); void attach(files); return }
+          // A pasted link also gets a preview card (the text is pasted as usual)
+          const text = e.clipboardData.getData("text/plain").trim()
+          if (isUrl(text)) setDraft((d) => (d.links.some((l) => l.url === text) || d.links.length >= MAX_LINKS ? d : { ...d, links: [...d.links, { url: text }] }))
         }}
         onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true) } }}
         onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false) }}
