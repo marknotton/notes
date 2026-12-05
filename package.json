@@ -16,7 +16,8 @@
     "tauri:build": "tauri build",
     "android:dev": "tauri android dev",
     "android:build": "tauri android build --apk",
-    "test:rules": "firebase emulators:exec --only firestore --project demo-notes \"vitest run --config vitest.rules.config.ts\""
+    "test:rules": "firebase emulators:exec --only firestore --project demo-notes \"vitest run --config vitest.rules.config.ts\"",
+    "test:api": "firebase emulators:exec --only firestore --project demo-notes \"yarn --cwd functions vitest run --config vitest.emulator.config.ts\""
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

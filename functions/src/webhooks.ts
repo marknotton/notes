@@ -38,7 +38,19 @@ export function summary(id: string, n: Data) {
 
 export const sign = (secret: string, body: string) => `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`
 
+/** Only public https hosts: no IP literals or local names, so webhooks can't probe internal services */
+export function safeWebhookUrl(raw: string): boolean {
+  try {
+    const u = new URL(raw)
+    if (u.protocol !== "https:" || u.username || u.password) return false
+    const host = u.hostname.toLowerCase()
+    if (/^[\d.]+$/.test(host) || host.includes(":") || host === "localhost" || host.endsWith(".local") || host.endsWith(".internal") || host.endsWith(".localhost") || !host.includes(".")) return false
+    return true
+  } catch { return false }
+}
+
 export async function deliver(url: string, secret: string, payload: unknown): Promise<number> {
+  if (!safeWebhookUrl(url)) throw new Error("Webhook URLs must be public https addresses")
   const body = JSON.stringify(payload)
   const res = await fetch(url, {
     method: "POST",

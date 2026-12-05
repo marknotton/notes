@@ -670,3 +670,8 @@ html:has(.page) body { overflow: auto; }
 .lightbox__nav--prev { left: 16px; transform: translateY(-50%) scaleX(-1); }
 .lightbox__nav--next { right: 16px; }
 .lightbox__count { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); color: rgba(255, 255, 255, .8); font-size: var(--fs-sm); }
+
+/* ── API settings ── */
+.inline-code { font-family: var(--font-mono, ui-monospace, monospace); font-size: .9em; padding: 1px 5px; border-radius: 5px; background: color-mix(in srgb, var(--text) 8%, transparent); word-break: break-all; }
+.token-reveal { display: block; font-family: var(--font-mono, ui-monospace, monospace); font-size: var(--fs-sm); padding: 10px 12px; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 8%, transparent); word-break: break-all; user-select: all; }
+.hook-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; display: inline-block; vertical-align: bottom; }

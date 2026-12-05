@@ -15,6 +15,7 @@ import { backgroundCss } from "./lib/backgrounds"
 import { uuid } from "./lib/store/noteStore"
 import { Board, type BoardHooks } from "./notes/Board"
 import { AccountPanel } from "./account/AccountPanel"
+import { ApiPanel } from "./account/ApiPanel"
 import { SignInDialog } from "./account/SignInDialog"
 import { SyncChip, syncText } from "./account/SyncChip"
 import { useSession } from "./account/useSession"
@@ -114,7 +115,8 @@ export default function App() {
   }), [engine, user, initial, groups, incoming])
 
   const extraTabs: SettingsTab[] = user
-    ? [{ id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> }]
+    ? [{ id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> },
+      { id: "api", label: "API", render: () => <ApiPanel user={user} dialogs={dialogs} /> }]
     : []
 
   if (!settings || !store) return null

@@ -29,6 +29,7 @@ Without Firebase config the app runs fully on the device, signed out. To turn on
 ```bash
 yarn --cwd functions install
 yarn test:rules                         # security rules tests (Firestore emulator, needs Java)
+yarn test:api                           # REST API tests (Firestore emulator)
 yarn --cwd functions test               # Cloud Functions unit tests
 firebase emulators:start                # local Auth, Firestore, Functions and Storage
 firebase deploy --only firestore,storage,functions
@@ -40,6 +41,8 @@ Set `VITE_FIREBASE_EMULATORS=1` to point the app at the emulators.
 
 - [How sync works](docs/SYNC.md): local first storage, merging, conflicts and losing access
 - [Security model](docs/SECURITY.md): who can see what, and what can't be taken back
+- [REST API](docs/API.md): tokens, endpoints, webhooks and limits
+- [Home Assistant](docs/home-assistant.md): sensors, commands, automations and AI assistant examples
 
 ## Stack
 
