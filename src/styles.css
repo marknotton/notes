@@ -727,3 +727,7 @@ html:has(.page) body { overflow: auto; }
 .rich-toolbar__md { font-size: var(--fs-xs); }
 .rich-editor--compact .rich { min-height: 0; }
 .editor__desc { padding-bottom: 6px; }
+
+/* Picture menu */
+.menu__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 4px 10px; font-size: var(--fs-sm); }
+.menu__hint { margin: 4px 10px 6px; max-width: 280px; font-size: var(--fs-xs); }

@@ -5,6 +5,15 @@ import { colourLabel } from "../lib/backgrounds"
 
 // ── Which notes a view shows, and in what order ──────────────────────────────
 
+const hasTasks = (n: { type?: string, content?: unknown[] } | null | undefined): boolean =>
+  !!n && (n.type === "taskList" || (Array.isArray(n.content) && n.content.some((c) => hasTasks(c as { type?: string, content?: unknown[] }))))
+
+/** A checklist note, or a text note that has a checklist block in it */
+export const isList = (n: Note) => n.type === "checklist" || hasTasks(n.body as { type?: string, content?: unknown[] } | null)
+
+/** A new note that starts with an empty checklist block */
+export const EMPTY_LIST = { type: "doc", content: [{ type: "taskList", content: [{ type: "taskItem", attrs: { checked: false }, content: [{ type: "paragraph" }] }] }] } as unknown as Note["body"]
+
 export type View =
   | { kind: "notes" }
   | { kind: "reminders" }
@@ -37,7 +46,7 @@ export function filterNotes(all: Note[], view: View, query: string, filters: Fil
     if (view.kind === "group" && !n.groupIds.includes(view.groupId)) continue
     if (view.kind === "shared" && !(n.groupIds.length || n.sharedWith.length || (uid && n.ownerUid && n.ownerUid !== uid))) continue
     if (filters.colour && n.colour !== filters.colour) continue
-    if (filters.type && n.type !== filters.type) continue
+    if (filters.type && (filters.type === "checklist" ? !isList(n) : isList(n))) continue
     if (filters.hasAttachments && !n.attachments.length) continue
     if (filters.hasLinks && !n.links.length) continue
     // Locked notes stay findable by title only, so their contents don't leak through search

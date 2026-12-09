@@ -6,6 +6,7 @@ import { liveItems, type ChecklistItem } from "../../shared/model"
 import { IconBell, IconCheckbox, IconChevronDown, IconChevronRight, IconDrag, IconPlus, IconX } from "../icons"
 import { uuid } from "../lib/store/noteStore"
 import { formatWhen } from "./format"
+import { useCommands } from "../lib/commands"
 
 // ── Checklist ─────────────────────────────────────────────────────────────────
 // Items keep a numeric `pos`; dragging sets a pos between the new neighbours,
@@ -18,7 +19,36 @@ interface Props {
   onPickReminder: (current: number | null) => Promise<number | null | undefined>
 }
 
-export function Checklist({ items, onChange, onPickReminder }: Props) {
+export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
+  // Undo for list changes (deleting, adding, moving, ticking). Typing inside a row keeps the
+  // browser's own undo; ⌘Z goes to the list only when nothing has been typed since the last change
+  const history = useRef<{ past: ChecklistItem[][], future: ChecklistItem[][], typed: boolean }>({ past: [], future: [], typed: false })
+  const latest = useRef(items); latest.current = items
+  const onChange = (next: ChecklistItem[], typing = false) => {
+    const h = history.current
+    if (typing) h.typed = true
+    else { h.past = [...h.past.slice(-49), latest.current]; h.future = []; h.typed = false }
+    latest.current = next
+    emit(next)
+  }
+  const step = (dir: "undo" | "redo") => {
+    const h = history.current
+    const from = dir === "undo" ? h.past : h.future
+    const to = from.pop()
+    if (!to) return false
+    ;(dir === "undo" ? h.future : h.past).push(latest.current)
+    h.typed = false
+    latest.current = to
+    emit(to)
+    return true
+  }
+  useCommands((cmd) => {
+    if (cmd !== "undo" && cmd !== "redo") return false
+    if (!containerRef.current?.contains(document.activeElement) && document.activeElement !== document.body) return false
+    if (history.current.typed) return false
+    return step(cmd)
+  })
+  const containerRef = useRef<HTMLDivElement>(null)
   const live = liveItems(items)
   const open = live.filter((i) => !i.done)
   const done = live.filter((i) => i.done)
@@ -43,7 +73,7 @@ export function Checklist({ items, onChange, onPickReminder }: Props) {
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates })
   )
 
-  const patch = (id: string, p: Partial<ChecklistItem>) => onChange(items.map((i) => (i.id === id ? { ...i, ...p } : i)))
+  const patch = (id: string, p: Partial<ChecklistItem>, typing = false) => onChange(items.map((i) => (i.id === id ? { ...i, ...p } : i)), typing)
 
   const toggle = (item: ChecklistItem) => {
     // Ticking a parent ticks the indented items under it too
@@ -115,13 +145,13 @@ export function Checklist({ items, onChange, onPickReminder }: Props) {
 
   const row = (item: ChecklistItem) => (
     <Row key={item.id} item={item} inputRef={(el) => { if (el) refs.current.set(item.id, el); else refs.current.delete(item.id) }}
-      onToggle={() => toggle(item)} onText={(text) => patch(item.id, { text })} onKey={(e) => onKey(e, item)}
+      onToggle={() => toggle(item)} onText={(text) => patch(item.id, { text }, true)} onKey={(e) => onKey(e, item)}
       onRemove={() => remove(item)}
       onReminder={async () => { const t = await onPickReminder(item.remindAt); if (t !== undefined) patch(item.id, { remindAt: t }) }} />
   )
 
   return (
-    <div className="checklist">
+    <div className="checklist" ref={containerRef}>
       <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
         <SortableContext items={open.map((i) => i.id)} strategy={verticalListSortingStrategy}>
           {open.map(row)}

@@ -18,6 +18,7 @@ export interface CardActions {
   restore: (n: Note) => void
   purge: (n: Note) => void
   colour: (n: Note, anchor: HTMLElement) => void
+  pictures: (anchor: HTMLElement) => void
   toggleItem: (n: Note, itemId: string) => void
   select: (n: Note, additive: boolean) => void
 }
@@ -65,7 +66,11 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
         </button>
       )}
 
-      {!hidden && n.attachments.length > 0 && <AttachmentStrip note={n} compact />}
+      {!hidden && n.attachments.length > 0 && (
+        <div style={{ display: "contents" }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); actions.pictures(e.target instanceof HTMLElement ? (e.target.closest(".pic") as HTMLElement | null) ?? e.currentTarget : e.currentTarget) }}>
+          <AttachmentStrip note={n} compact />
+        </div>
+      )}
 
       {n.title && !hidden && <h3 className="card__title">{n.title}</h3>}
 

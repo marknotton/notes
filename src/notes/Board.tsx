@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Note } from "../../shared/model"
-import { IconArchive, IconCheckbox, IconFilter, IconGrid, IconList, IconMasonry, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconRows, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
+import { IconArchive, IconCheckbox, IconFilter, IconGrid, IconMasonry, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconRows, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
 import { NOTE_COLOURS, colourLabel, colourVar } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import type { AppSettings } from "../lib/settings"
@@ -16,7 +16,7 @@ import { NoteGrid } from "./NoteGrid"
 import { Sidebar, type GroupNav } from "./Sidebar"
 import { AttachmentStore } from "../lib/attachments"
 import { LabelsDialog } from "./LabelsDialog"
-import { NO_FILTERS, allLabels, filterNotes, sections, type Filters, type View } from "./view"
+import { EMPTY_LIST, NO_FILTERS, allLabels, filterNotes, sections, type Filters, type View } from "./view"
 import { newNote } from "../../shared/model"
 import { uuid } from "../lib/store/noteStore"
 import { errorMessage } from "../lib/platform"
@@ -71,6 +71,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const [showLabels, setShowLabels] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
   const colourPop = usePopover()
+  const picPop = usePopover()
   const [colourFor, setColourFor] = useState<Note[] | null>(null)
   const filterPop = usePopover()
 
@@ -103,7 +104,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     const base: Partial<Note> = { type, ownerUid: store.uid }
     if (view.kind === "label") base.labels = [view.label]
     if (view.kind === "group") base.groupIds = [view.groupId]
-    if (type === "checklist") base.items = [{ id: uuid(), text: "", done: false, indent: 0, pos: 0, remindAt: null }]
+    if (type === "checklist") { base.type = "text"; base.body = EMPTY_LIST }
     setEditing({ note: newNote(uuid(), base), isNew: true })
   }, [store.uid, view])
 
@@ -122,6 +123,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       if (await dialogs.confirm({ title: "Delete this note for good?", body: "It will be removed from all your devices. This can't be undone.", confirmLabel: "Delete", danger: true })) void store.purge(n.id)
     },
     colour: (n, anchor) => { setColourFor([n]); colourPop.open(anchor) },
+    pictures: (anchor) => picPop.open(anchor),
     toggleItem: (n, itemId) => n.sensitivity === "encrypted" ? void openNote(n) : void store.update(n.id, (cur) => ({ items: cur.items.map((i) => (i.id === itemId ? { ...i, done: !i.done } : i)) })),
     select: (n) => setSelected((s) => { const x = new Set(s); if (x.has(n.id)) x.delete(n.id); else x.add(n.id); return x })
   }), [openNote, store, dialogs]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -178,7 +180,6 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
           {view.kind !== "trash" && view.kind !== "archive" && (
             <>
               <button className="btn btn--primary btn--sm hide-mobile" title="New note (C)" onClick={() => startNew("text")}><IconPlus /> <span className="topbar__label">New note</span></button>
-              <button className="btn btn--secondary btn--icon hide-mobile" aria-label="New checklist" title="New checklist (L)" onClick={() => startNew("checklist")}><IconList /></button>
               <span className="topbar__sep hide-mobile" aria-hidden />
             </>
           )}
@@ -251,6 +252,24 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
           onShare={hooks.onShare} onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
       )}
 
+      {picPop.anchor && (
+        <Popover anchor={picPop.anchor} onClose={picPop.close}>
+          <div className="menu__label">Pictures on cards</div>
+          <div className="menu__row"><span>Shape</span>
+            <div className="segmented">
+              <button aria-pressed={settings.pictureFit === "cover"} onClick={() => update({ pictureFit: "cover" })}>Fill</button>
+              <button aria-pressed={settings.pictureFit === "contain"} onClick={() => update({ pictureFit: "contain" })}>Whole picture</button>
+            </div>
+          </div>
+          <div className="menu__row"><span>Height</span>
+            <div className="segmented">
+              <button aria-pressed={settings.pictureHeight === "fixed"} onClick={() => update({ pictureHeight: "fixed" })}>Fixed</button>
+              <button aria-pressed={settings.pictureHeight === "natural"} onClick={() => update({ pictureHeight: "natural" })}>Natural</button>
+            </div>
+          </div>
+          <p className="menu__hint text-3">Fill and a fixed height crop the picture to keep cards tidy. These apply to every card.</p>
+        </Popover>
+      )}
       {colourPop.anchor && colourFor && (
         <Popover anchor={colourPop.anchor} onClose={() => { colourPop.close(); setColourFor(null) }}>
           <ColourPicker colour={colourFor.length === 1 ? store.get(colourFor[0].id)?.colour ?? "default" : "default"} background={colourFor.length === 1 ? store.get(colourFor[0].id)?.background ?? null : null}
