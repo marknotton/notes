@@ -10,8 +10,9 @@ export function richToText(node: RichNode | null | undefined): string {
   const walk = (n: RichNode) => {
     if (n.type === "text") { out.push(n.text ?? ""); return }
     if (n.type === "hardBreak") { out.push("\n"); return }
+    if (n.type === "taskItem") out.push(n.attrs?.checked ? "☑ " : "☐ ")
     n.content?.forEach(walk)
-    if (["paragraph", "heading", "listItem", "blockquote", "codeBlock", "linkCard", "horizontalRule"].includes(n.type)) {
+    if (["paragraph", "heading", "listItem", "taskItem", "blockquote", "codeBlock", "linkCard", "horizontalRule"].includes(n.type)) {
       if (n.type === "linkCard") out.push(String(n.attrs?.title ?? n.attrs?.url ?? ""))
       out.push("\n")
     }
@@ -41,13 +42,18 @@ export function richToMarkdown(node: RichNode | null | undefined): string {
   const lines: string[] = []
   const block = (n: RichNode, prefix = "", ordered?: { i: number }) => {
     switch (n.type) {
-      case "doc": n.content?.forEach((c) => block(c)); break
+      case "doc": n.content?.forEach((c, i, all) => {
+        // A blank line between blocks, but not between neighbouring lines of the same kind of list
+        if (i && !(c.type === all[i - 1].type && ["bulletList", "orderedList", "taskList"].includes(c.type))) lines.push("")
+        block(c)
+      }); break
       case "paragraph": lines.push(prefix + inline(n.content)); break
       case "heading": lines.push(`${"#".repeat(Number(n.attrs?.level ?? 1))} ${inline(n.content)}`); break
       case "blockquote": n.content?.forEach((c) => block(c, prefix + "> ")); break
       case "codeBlock": lines.push("```", inline(n.content), "```"); break
       case "horizontalRule": lines.push("---"); break
       case "bulletList": n.content?.forEach((li) => listItem(li, prefix, "- ")); break
+      case "taskList": n.content?.forEach((li) => listItem(li, prefix, `- [${li.attrs?.checked ? "x" : " "}] `)); break
       case "orderedList": { const c = { i: Number(n.attrs?.start ?? 1) }; n.content?.forEach((li) => listItem(li, prefix, `${c.i++}. `)); break }
       case "linkCard": lines.push(`${prefix}[${String(n.attrs?.title ?? n.attrs?.url ?? "")}](${String(n.attrs?.url ?? "")})`); break
       case "image": lines.push(`![${String(n.attrs?.alt ?? "")}](${String(n.attrs?.src ?? "")})`); break

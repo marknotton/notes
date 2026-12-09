@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { IconCheck, IconPlus, IconX } from "../icons"
-import { GRADIENTS, NOTE_COLOURS, PATTERNS, backgroundCss, colourLabel, colourVar } from "../lib/backgrounds"
+import { GRADIENTS, NOTE_COLOURS, PATTERNS, backgroundCss, colourLabel, colourVar, isHex } from "../lib/backgrounds"
+import { HexColour } from "../components/HexColour"
 import { Modal } from "../components/Dialogs"
 import { toLocalInput } from "./format"
 
@@ -22,6 +23,8 @@ export function ColourPicker({ colour, background, onColour, onBackground, onIma
           </button>
         ))}
       </div>
+      <div className="menu__label">Your own colour</div>
+      <HexColour label="Note colour" value={isHex(colour) ? colour : null} fallback="#ffd166" onChange={onColour} />
       <div className="menu__label">Background</div>
       <div className="swatches picker__grid">
         <button className="swatch swatch--none" aria-pressed={!background} title="None" aria-label="No background" onClick={() => onBackground(null)}>{!background && <IconCheck className="swatch__tick" />}</button>

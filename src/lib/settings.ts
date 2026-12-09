@@ -23,6 +23,10 @@ export interface AppSettings {
   /** Text size multiplier */
   fontScale: number
   showCardMeta: boolean
+  /** Pictures fill their space (cover, cropped) or show whole (contain) */
+  pictureFit: "cover" | "contain"
+  /** Fixed gives every picture the same height; natural follows each picture's shape */
+  pictureHeight: "fixed" | "natural"
   /** App background: none, a pattern id or a data/https URL */
   wallpaper: string | null
   groupBy: GroupBy
@@ -44,6 +48,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   radius: 14,
   fontScale: 1,
   showCardMeta: true,
+  pictureFit: "cover",
+  pictureHeight: "fixed",
   wallpaper: null,
   groupBy: "none",
   sidebarOpen: true,
@@ -72,6 +78,8 @@ export function sanitiseSettings(raw: unknown): AppSettings {
     radius: num(r.radius, 0, 28, d.radius),
     fontScale: num(r.fontScale, 0.85, 1.3, d.fontScale),
     showCardMeta: bool(r.showCardMeta, d.showCardMeta),
+    pictureFit: pick(r.pictureFit, ["cover", "contain"] as const, d.pictureFit),
+    pictureHeight: pick(r.pictureHeight, ["fixed", "natural"] as const, d.pictureHeight),
     wallpaper: typeof r.wallpaper === "string" && r.wallpaper.length < 1_500_000 ? r.wallpaper : null,
     groupBy: pick(r.groupBy, ["none", "label", "colour", "date", "group"] as const, d.groupBy),
     sidebarOpen: bool(r.sidebarOpen, d.sidebarOpen),

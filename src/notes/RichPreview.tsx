@@ -18,6 +18,8 @@ function block(n: RichNode, key: number | string): ReactNode {
     case "bulletList": return <ul key={key}>{kids()}</ul>
     case "orderedList": return <ol key={key} start={Number(n.attrs?.start ?? 1)}>{kids()}</ol>
     case "listItem": return <li key={key}>{kids()}</li>
+    case "taskList": return <ul key={key} className="rich__tasks">{kids()}</ul>
+    case "taskItem": return <li key={key} className={n.attrs?.checked ? "is-done" : ""}><span className="rich__tick" aria-hidden>{n.attrs?.checked ? "☑" : "☐"}</span><div>{kids()}</div></li>
     case "blockquote": return <blockquote key={key}>{kids()}</blockquote>
     case "codeBlock": return <pre key={key}><code>{inline(n.content)}</code></pre>
     case "horizontalRule": return <hr key={key} />

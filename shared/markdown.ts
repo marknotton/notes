@@ -1,0 +1,171 @@
+import type { RichNode } from "./model"
+
+// ── Markdown → rich text ──────────────────────────────────────────────────────
+// A small parser for the Markdown people actually paste into notes: headings,
+// paragraphs, bold, italic, strikethrough, code, links, bulleted, numbered and
+// task lists (nested), quotes, code blocks and dividers. It produces the same
+// Tiptap JSON the editor stores, and pairs with richToMarkdown in text.ts.
+
+type Mark = { type: string, attrs?: Record<string, unknown> }
+
+// ── Inline ──
+
+const INLINE: { re: RegExp, make: (m: RegExpExecArray, marks: Mark[]) => RichNode[] }[] = [
+  { re: /\\([\\`*_{}[\]()#+\-.!~>|])/, make: (m, marks) => text(m[1], marks) },
+  { re: /`([^`]+)`/, make: (m, marks) => text(m[1], [...marks, { type: "code" }]) },
+  { re: /\[([^\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/, make: (m, marks) => inline(m[1], [...marks, { type: "link", attrs: { href: m[2] } }]) },
+  { re: /\*\*(?=\S)(.+?)(?<=\S)\*\*|__(?=\S)(.+?)(?<=\S)__/, make: (m, marks) => inline(m[1] ?? m[2], [...marks, { type: "bold" }]) },
+  { re: /~~(?=\S)(.+?)(?<=\S)~~/, make: (m, marks) => inline(m[1], [...marks, { type: "strike" }]) },
+  { re: /\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?!\*)|(?<![A-Za-z0-9_])_(?=[^\s_])(.+?)(?<=[^\s_])_(?![A-Za-z0-9_])/, make: (m, marks) => inline(m[1] ?? m[2], [...marks, { type: "italic" }]) },
+  { re: /https?:\/\/[^\s<>]*[^\s<>.,;:!?)"'\]]/, make: (m, marks) => text(m[0], [...marks, { type: "link", attrs: { href: m[0] } }]) }
+]
+
+const text = (t: string, marks: Mark[]): RichNode[] =>
+  t ? [{ type: "text", text: t, ...(marks.length ? { marks: dedupe(marks) } : {}) } as RichNode] : []
+
+/** One of each mark type, the innermost winning (a link inside a link, say) */
+function dedupe(marks: Mark[]): Mark[] {
+  const seen = new Map<string, Mark>()
+  for (const m of marks) seen.set(m.type, m)
+  return [...seen.values()]
+}
+
+function inline(s: string, marks: Mark[] = []): RichNode[] {
+  const out: RichNode[] = []
+  let rest = s
+  while (rest) {
+    let best: { m: RegExpExecArray, i: number } | null = null
+    for (let i = 0; i < INLINE.length; i++) {
+      const m = INLINE[i].re.exec(rest)
+      if (m && (!best || m.index < best.m.index)) best = { m, i }
+    }
+    if (!best) { out.push(...text(rest, marks)); break }
+    out.push(...text(rest.slice(0, best.m.index), marks))
+    out.push(...INLINE[best.i].make(best.m, marks))
+    rest = rest.slice(best.m.index + best.m[0].length)
+  }
+  return out
+}
+
+// ── Blocks ──
+
+const LIST = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/
+const FENCE = /^\s*(```|~~~)/
+const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/
+const RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/
+const QUOTE = /^\s{0,3}>\s?/
+
+const width = (s: string) => s.replace(/\t/g, "  ").length
+const para = (t: string): RichNode => ({ type: "paragraph", ...(t ? { content: inline(t) } : {}) } as RichNode)
+
+interface Item { indent: number, kind: "bullet" | "ordered" | "task", checked: boolean, start: number, text: string }
+
+function listItems(lines: string[]): Item[] {
+  const items: Item[] = []
+  for (const line of lines) {
+    const m = LIST.exec(line)
+    if (!m) { if (items.length) items[items.length - 1].text += `\n${line.trim()}`; continue }
+    const task = /^\[([ xX])\]\s+(.*)$/.exec(m[3]) ?? (/^\[([ xX])\]$/.test(m[3]) ? [m[3], m[3][1], ""] : null)
+    const ordered = /^\d/.test(m[2])
+    items.push({
+      indent: width(m[1]), kind: task ? "task" : ordered ? "ordered" : "bullet", checked: !!task && task[1].toLowerCase() === "x",
+      start: ordered ? parseInt(m[2], 10) : 1, text: task ? task[2] : m[3]
+    })
+  }
+  return items
+}
+
+function itemNode(it: Item): RichNode {
+  const lines = it.text.split("\n")
+  const content: RichNode[] = [para(lines[0])]
+  // Extra lines of an item stay in the same paragraph, as soft line breaks
+  if (lines.length > 1) content[0] = { type: "paragraph", content: lines.flatMap((l, i) => (i ? [{ type: "hardBreak" } as RichNode, ...inline(l)] : inline(l))) }
+  return it.kind === "task" ? { type: "taskItem", attrs: { checked: it.checked }, content } : { type: "listItem", content }
+}
+
+function level(items: Item[], pos: { i: number }, base: number): RichNode[] {
+  const lists: RichNode[] = []
+  let cur: RichNode | null = null
+  let kind: Item["kind"] | null = null
+  let last: RichNode | null = null
+  while (pos.i < items.length && items[pos.i].indent >= base) {
+    const it = items[pos.i]
+    if (it.indent > base && last) {
+      // Deeper lines belong to the item above
+      last.content!.push(...level(items, pos, it.indent))
+      continue
+    }
+    if (it.kind !== kind || !cur) {
+      kind = it.kind
+      cur = it.kind === "task" ? { type: "taskList", content: [] }
+        : it.kind === "ordered" ? { type: "orderedList", attrs: { start: it.start }, content: [] }
+        : { type: "bulletList", content: [] }
+      lists.push(cur)
+    }
+    last = itemNode(it)
+    cur.content!.push(last)
+    pos.i++
+  }
+  return lists
+}
+
+function blocks(lines: string[]): RichNode[] {
+  const out: RichNode[] = []
+  let i = 0
+  const startsBlock = (l: string) => !l.trim() || FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || LIST.test(l)
+  while (i < lines.length) {
+    const line = lines[i]
+    if (!line.trim()) { i++; continue }
+
+    if (FENCE.test(line)) {
+      const fence = FENCE.exec(line)![1]
+      const body: string[] = []
+      i++
+      while (i < lines.length && !lines[i].trim().startsWith(fence)) body.push(lines[i++])
+      i++
+      out.push({ type: "codeBlock", ...(body.length ? { content: [{ type: "text", text: body.join("\n") }] } : {}) } as RichNode)
+      continue
+    }
+    const h = HEADING.exec(line)
+    if (h) { out.push({ type: "heading", attrs: { level: Math.min(3, h[1].length) }, content: inline(h[2]) }); i++; continue }
+    if (RULE.test(line)) { out.push({ type: "horizontalRule" }); i++; continue }
+    if (QUOTE.test(line)) {
+      const inner: string[] = []
+      while (i < lines.length && QUOTE.test(lines[i])) inner.push(lines[i++].replace(QUOTE, ""))
+      out.push({ type: "blockquote", content: blocks(inner) })
+      continue
+    }
+    if (LIST.test(line)) {
+      const raw: string[] = []
+      while (i < lines.length) {
+        const l = lines[i]
+        if (LIST.test(l) && !RULE.test(l)) raw.push(l)
+        else if (l.trim() && /^\s{2,}/.test(l) && raw.length) raw.push(l)
+        else if (!l.trim() && i + 1 < lines.length && LIST.test(lines[i + 1])) { i++; continue }
+        else break
+        i++
+      }
+      out.push(...level(listItems(raw), { i: 0 }, 0))
+      continue
+    }
+    // Paragraph: following lines join it, as soft line breaks
+    const para: string[] = [line.trim()]
+    i++
+    while (i < lines.length && !startsBlock(lines[i])) para.push(lines[i++].trim())
+    out.push({ type: "paragraph", content: para.flatMap((l, k) => (k ? [{ type: "hardBreak" } as RichNode, ...inline(l)] : inline(l))) })
+  }
+  return out
+}
+
+export function markdownToRich(md: string): RichNode {
+  const content = blocks(md.replace(/\r\n?/g, "\n").split("\n"))
+  return { type: "doc", content: content.length ? content : [{ type: "paragraph" }] }
+}
+
+/** Whether pasted text is probably Markdown rather than plain prose */
+export function looksLikeMarkdown(t: string): boolean {
+  const lines = t.replace(/\r\n?/g, "\n").split("\n")
+  if (lines.some((l) => HEADING.test(l) || FENCE.test(l) || (LIST.test(l) && !RULE.test(l)) || QUOTE.test(l) || /^\s{0,3}(---+|\*\*\*+|___+)\s*$/.test(l))) return true
+  const inlineHits = [/\*\*[^*\n]+\*\*/g, /(?<![A-Za-z0-9])__[^_\n]+__/g, /\[[^\]\n]+\]\(https?:[^)\s]+\)/g, /`[^`\n]+`/g, /~~[^~\n]+~~/g].reduce((n, re) => n + (t.match(re)?.length ?? 0), 0)
+  return inlineHits >= 2 || (inlineHits >= 1 && t.trim().includes("\n"))
+}

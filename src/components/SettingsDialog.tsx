@@ -3,6 +3,7 @@ import { IconGrid, IconMasonry, IconMoon, IconRows, IconSun, IconX, IconDevice }
 import { GRADIENTS, PATTERNS, backgroundCss } from "../lib/backgrounds"
 import { DEFAULT_SETTINGS, type AppSettings, type ThemePreset } from "../lib/settings"
 import { Modal } from "./Dialogs"
+import { HexColour } from "./HexColour"
 
 // ── Settings ──────────────────────────────────────────────────────────────────
 // Appearance and behaviour are device settings. Account, security and API
@@ -100,8 +101,10 @@ function Appearance({ s, update }: { s: AppSettings, update: Props["update"] }) 
             {ACCENTS.map((a) => (
               <button key={a} className="swatch" aria-pressed={s.accent === a} aria-label={`Accent ${a}`} style={{ "--sw": a } as React.CSSProperties} onClick={() => update({ accent: a })} />
             ))}
-            <input type="color" aria-label="Custom accent" value={s.accent ?? "#5b4bdb"} onChange={(e) => update({ accent: e.target.value })} style={{ width: 28, height: 28, border: 0, padding: 0, background: "none" }} />
           </div>
+        </Row>
+        <Row label="Your own accent" hint="Pick a colour or type a hex code">
+          <HexColour label="Accent" value={s.accent} fallback="#5b4bdb" onChange={(accent) => update({ accent })} />
         </Row>
       </section>
 
@@ -129,6 +132,18 @@ function Appearance({ s, update }: { s: AppSettings, update: Props["update"] }) 
         </Row>
         <Row label="Text size" hint={`${Math.round(s.fontScale * 100)}%`}>
           <input className="range" style={{ maxWidth: 220 }} type="range" min={0.85} max={1.3} step={0.05} value={s.fontScale} onChange={(e) => update({ fontScale: Number(e.target.value) })} />
+        </Row>
+        <Row label="Pictures on cards" hint="How a picture fills the top of a card">
+          <div className="segmented">
+            <button aria-pressed={s.pictureFit === "cover"} onClick={() => update({ pictureFit: "cover" })}>Fill</button>
+            <button aria-pressed={s.pictureFit === "contain"} onClick={() => update({ pictureFit: "contain" })}>Fit whole picture</button>
+          </div>
+        </Row>
+        <Row label="Picture height" hint="Fixed keeps every card's picture the same size">
+          <div className="segmented">
+            <button aria-pressed={s.pictureHeight === "fixed"} onClick={() => update({ pictureHeight: "fixed" })}>Fixed</button>
+            <button aria-pressed={s.pictureHeight === "natural"} onClick={() => update({ pictureHeight: "natural" })}>Natural</button>
+          </div>
         </Row>
         <Row label="Show labels and dates on cards">
           <Toggle label="Show card details" checked={s.showCardMeta} onChange={(v) => update({ showCardMeta: v })} />

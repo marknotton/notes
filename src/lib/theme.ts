@@ -24,6 +24,8 @@ export function useAppearance(s: AppSettings | null) {
     else root.dataset.theme = s.theme
     root.dataset.preset = s.preset
     root.dataset.density = s.density
+    root.dataset.picHeight = s.pictureHeight
+    root.style.setProperty("--pic-fit", s.pictureFit)
     root.style.setProperty("--card-w", `${s.cardWidth}px`)
     root.style.setProperty("--card-radius", `${s.radius}px`)
     root.style.setProperty("--font-scale", String(s.fontScale))

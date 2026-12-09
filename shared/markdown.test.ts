@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest"
+import { looksLikeMarkdown, markdownToRich } from "./markdown"
+import { richToMarkdown, richToText } from "./text"
+
+const roundTrip = (md: string) => richToMarkdown(markdownToRich(md))
+
+describe("markdown to rich text", () => {
+  it("reads headings, paragraphs and inline marks", () => {
+    const doc = markdownToRich("# Title\n\nSome **bold**, *italic*, ~~gone~~ and `code` with a [link](https://example.com).")
+    expect(doc.content![0]).toMatchObject({ type: "heading", attrs: { level: 1 } })
+    const para = doc.content![1].content!
+    expect(para.find((n) => n.text === "bold")?.marks).toEqual([{ type: "bold" }])
+    expect(para.find((n) => n.text === "italic")?.marks).toEqual([{ type: "italic" }])
+    expect(para.find((n) => n.text === "gone")?.marks).toEqual([{ type: "strike" }])
+    expect(para.find((n) => n.text === "code")?.marks).toEqual([{ type: "code" }])
+    expect(para.find((n) => n.text === "link")?.marks).toEqual([{ type: "link", attrs: { href: "https://example.com" } }])
+  })
+
+  it("nests marks and keeps escaped characters", () => {
+    const para = markdownToRich("**bold and *both* here**, 2 \\* 3").content![0].content!
+    expect(para.find((n) => n.text === "both")?.marks?.map((m) => m.type).sort()).toEqual(["bold", "italic"])
+    expect(richToText(markdownToRich("2 \\* 3"))).toBe("2 * 3")
+  })
+
+  it("reads bulleted, numbered and task lists, nested", () => {
+    const doc = markdownToRich("- one\n  - nested\n- two\n\n1. first\n2. second\n\n- [ ] todo\n- [x] done")
+    const [bullets, numbers, tasks] = doc.content!
+    expect(bullets.type).toBe("bulletList")
+    expect(bullets.content![0].content![1].type).toBe("bulletList")
+    expect(numbers).toMatchObject({ type: "orderedList", attrs: { start: 1 } })
+    expect(tasks.type).toBe("taskList")
+    expect(tasks.content!.map((i) => i.attrs?.checked)).toEqual([false, true])
+  })
+
+  it("reads quotes, code blocks and dividers", () => {
+    const doc = markdownToRich("> quoted\n\n```js\nconst a = 1\n```\n\n---\n\nafter")
+    expect(doc.content!.map((n) => n.type)).toEqual(["blockquote", "codeBlock", "horizontalRule", "paragraph"])
+    expect(doc.content![1].content![0].text).toBe("const a = 1")
+  })
+
+  it("turns bare web addresses into links and keeps soft line breaks", () => {
+    const doc = markdownToRich("see https://example.com/page.\nnext line")
+    const kids = doc.content![0].content!
+    expect(kids.find((n) => n.marks?.[0]?.type === "link")?.text).toBe("https://example.com/page")
+    expect(kids.some((n) => n.type === "hardBreak")).toBe(true)
+  })
+
+  it("always gives a document, even for nothing", () => {
+    expect(markdownToRich("").content).toEqual([{ type: "paragraph" }])
+  })
+})
+
+describe("round trips through Markdown", () => {
+  it.each([
+    "# Heading\n\nA paragraph with **bold** and *italic*.",
+    "- one\n  - nested\n- two",
+    "1. first\n2. second",
+    "- [ ] todo\n- [x] done\n  - [ ] nested",
+    "> a quote",
+    "```\ncode\n```",
+    "[a link](https://example.com)"
+  ])("%s", (md) => expect(roundTrip(md)).toBe(md))
+})
+
+describe("spotting Markdown", () => {
+  it("says yes to lists, headings, code and links", () => {
+    for (const t of ["# Hi", "- a\n- b", "1. a\n2. b", "- [ ] a", "```\nx\n```", "> q", "line one\n[a](https://x.com)", "**a** and **b**"]) expect(looksLikeMarkdown(t), t).toBe(true)
+  })
+  it("says no to ordinary text", () => {
+    for (const t of ["Just a sentence.", "Pick up milk, bread and eggs", "A single *star", "price is 5 - 3 = 2", "https://example.com/a_b_c"]) expect(looksLikeMarkdown(t), t).toBe(false)
+  })
+})

@@ -1,7 +1,7 @@
 import { memo, type MouseEvent } from "react"
 import { liveItems, type Note } from "../../shared/model"
 import { IconArchive, IconBell, IconCheckbox, IconLock, IconPalette, IconPin, IconRestore, IconShield, IconTrash, IconUnarchive, IconUsers, IconPaperclip, IconCheck } from "../icons"
-import { backgroundCss, colourVar } from "../lib/backgrounds"
+import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { RichPreview } from "./RichPreview"
 import { formatWhen, formatEdited } from "./format"
 import { nextReminder } from "./view"
@@ -52,7 +52,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
   return (
     <article
       className={`card${n.colour !== "default" ? " card--coloured" : ""}${selected ? " is-selected" : ""}${n.background ? " card--bg" : ""}`}
-      style={{ background: colourVar(n.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
+      style={{ ...colourStyle(n.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
       onClick={click}
       onKeyDown={(e) => { if (e.key === "Enter" && e.target === e.currentTarget) actions.open(n) }}
       tabIndex={0}
@@ -69,12 +69,9 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
 
       {n.title && !hidden && <h3 className="card__title">{n.title}</h3>}
 
-      {hidden ? (
-        <div className="card__locked">
-          {n.sensitivity === "encrypted" ? <IconShield /> : <IconLock />}
-          <span>{n.sensitivity === "encrypted" ? "Encrypted note" : "Locked note"}</span>
-        </div>
-      ) : n.type === "checklist" ? (
+      {hidden ? <HiddenPreview n={n} /> : n.type === "checklist" ? (
+        <>
+        {n.bodyText && <RichPreview doc={n.body} maxBlocks={3} />}
         <ul className="card__checks">
           {open.slice(0, 8).map((i) => (
             <li key={i.id} style={{ "--indent": i.indent } as React.CSSProperties}>
@@ -85,6 +82,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
           {open.length > 8 && <li className="text-3">+ {open.length - 8} more</li>}
           {ticked > 0 && <li className="text-3 card__ticked">+ {ticked} ticked</li>}
         </ul>
+        </>
       ) : (
         <RichPreview doc={n.body} />
       )}
@@ -125,3 +123,39 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
     </article>
   )
 })
+
+// ── Hidden notes ──────────────────────────────────────────────────────────────
+// A locked or encrypted card keeps roughly the size and shape of its content,
+// drawn as grey bars like a page that's still loading, so the board doesn't
+// collapse and you can tell notes apart. Locked notes use their real lengths;
+// encrypted notes (whose text we can't read) use the size of the ciphertext.
+
+/** A number from 0 to 1 that's always the same for the same text */
+function seeded(seed: string) {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619) }
+  return () => { h ^= h << 13; h ^= h >>> 17; h ^= h << 5; return ((h >>> 0) % 1000) / 1000 }
+}
+
+function HiddenPreview({ n }: { n: Note }) {
+  const encrypted = n.sensitivity === "encrypted"
+  const rand = seeded(n.id)
+  // Approximate characters of content
+  const chars = encrypted
+    ? Math.max(0, Math.round(((n.cipher?.ct.length ?? 0) * 3) / 4) - 90)
+    : n.bodyText.length + liveItems(n.items).reduce((t, i) => t + i.text.length, 0)
+  const checklist = n.type === "checklist"
+  const rows = Math.max(1, Math.min(checklist ? 8 : 9, Math.round(chars / (checklist ? 22 : 34))))
+  const titleW = !encrypted && n.title ? Math.min(90, 25 + n.title.length * 3) : 45 + rand() * 30
+  return (
+    <div className="card__hidden" role="img" aria-label={encrypted ? "Encrypted note" : "Locked note"}>
+      <div className="card__hiddenhead">{encrypted ? <IconShield /> : <IconLock />}<span className="skel skel--title" style={{ width: `${titleW}%` }} /></div>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className={`card__hiddenrow${checklist ? " is-check" : ""}`}>
+          {checklist && <span className="skel skel--box" />}
+          <span className="skel" style={{ width: `${i === rows - 1 && !checklist ? 35 + rand() * 30 : 62 + rand() * 38}%` }} />
+        </div>
+      ))}
+    </div>
+  )
+}

@@ -3,7 +3,7 @@ import { contentDiffers, same } from "../../shared/merge"
 import { liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { noteToMarkdown, richToText, textToRich } from "../../shared/text"
 import { IconArchive, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
-import { backgroundCss, colourVar } from "../lib/backgrounds"
+import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { copyText, errorMessage } from "../lib/platform"
 import type { NoteStore } from "../lib/store/noteStore"
@@ -78,6 +78,12 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
       const path = (id: string) => live.attachments.find((a) => a.id === id)?.path ?? null
       setOriginal(live)
       setDraft((d) => ({ ...d, rev: live.rev, recentOps: live.recentOps, attachments: d.attachments.map((a) => (a.path ? a : { ...a, path: path(a.id) })) }))
+      return
+    }
+    if (!contentDiffers(original, live)) {
+      // Only bookkeeping changed (our own save coming back from the server): carry on quietly
+      setOriginal(live)
+      setDraft((d) => ({ ...d, rev: live.rev, recentOps: live.recentOps }))
       return
     }
     if (!dirty) { setOriginal(live); setDraft(live); setRemoteChanged(false) }
@@ -219,17 +225,26 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
 
   const toChecklist = () => {
     if (untouchedSinceSwitch() && switched.current!.before.type === "checklist") return void undoSwitch()
-    const lines = richToText(draft.body).split("\n").map((l) => l.replace(/^[-*•☐☑✓]\s*/, "").trim()).filter(Boolean)
+    // Checkboxes in the text become items (keeping ticked); every other line becomes an item too
+    const found: { text: string, done: boolean }[] = []
+    const walk = (n: RichNode) => {
+      if (n.type === "taskItem") { found.push({ text: richToText({ type: "doc", content: n.content ?? [] }).replace(/\n+/g, " ").trim(), done: !!n.attrs?.checked }); return }
+      if (n.type === "paragraph" || n.type === "heading") { const t = richToText({ type: "doc", content: [n] }).trim(); if (t) found.push({ text: t.replace(/^[-*•☐☑✓]\s*/, ""), done: false }); return }
+      n.content?.forEach(walk)
+    }
+    draft.body?.content?.forEach(walk)
     const start = liveItems(draft.items).length
-    const items: ChecklistItem[] = lines.map((text, i) => ({ id: uuid(), text, done: false, indent: 0, pos: start + i, remindAt: null }))
+    const items: ChecklistItem[] = found.filter((f) => f.text).map((f, i) => ({ id: uuid(), text: f.text, done: f.done, indent: 0, pos: start + i, remindAt: null }))
     applySwitch(draft, { ...draft, type: "checklist", items: [...draft.items, ...items], body: null, bodyText: "" })
   }
   const toText = () => {
     if (untouchedSinceSwitch() && switched.current!.before.type === "text") return void undoSwitch()
     const items = liveItems(draft.items)
-    // One plain paragraph per item (ticked ones marked), not a bulleted list
-    const body: RichNode = { type: "doc", content: items.length ? items.map((i) => ({ type: "paragraph", content: i.text ? [{ type: "text", text: (i.done ? "✓ " : "") + i.text }] : [] })) : [{ type: "paragraph" }] }
-    applySwitch(draft, { ...draft, type: "text", body, items: draft.items.map((i) => ({ ...i, deleted: true, text: "" })) })
+    // The description stays on top; the items become a real checklist underneath
+    const tasks: RichNode[] = items.length ? [{ type: "taskList", content: items.map((i) => ({ type: "taskItem", attrs: { checked: i.done }, content: [{ type: "paragraph", ...(i.text ? { content: [{ type: "text", text: i.text }] } : {}) } as RichNode] })) }] : []
+    const keep = draft.body?.content?.filter((n) => n.type !== "paragraph" || n.content?.length) ?? []
+    const body: RichNode = { type: "doc", content: [...keep, ...tasks].length ? [...keep, ...tasks] : [{ type: "paragraph" }] }
+    applySwitch(draft, { ...draft, type: "text", body, bodyText: richToText(body), items: draft.items.map((i) => ({ ...i, deleted: true, text: "" })) })
   }
 
   // ⌘Z / Ctrl+Z straight after a switch reverses it
@@ -248,12 +263,16 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
   const promptForLink = (current: string) => dialogs.prompt({ title: current ? "Edit link" : "Add a link", initial: current, confirmLabel: "Save", hint: "Leave empty to remove the link" }).then((v) => (v === null ? null : v))
 
   const bg = backgroundCss(draft.background)
-  const statusText = state === "error" ? "Couldn't save" : state === "saving" ? "Saving…" : dirty ? "Unsaved changes" : persisted.current ? syncLabel(store.isPending(note.id)) : "New note"
+  const statusText = state === "error" ? "Couldn't save"
+    : remoteChanged ? "Changed on another device. Merging when saved"
+    : state === "saving" || (dirty && autosave) ? "Saving…"
+    : dirty ? "Unsaved changes"
+    : persisted.current ? syncLabel(store.isPending(note.id)) : "New note"
 
   return (
     <div className="modal-backdrop editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) void close() }}>
       <div className={`editor${draft.colour !== "default" ? " editor--coloured" : ""}${dropping ? " is-dropping" : ""}`} role="dialog" aria-modal="true" aria-label="Edit note"
-        style={{ background: colourVar(draft.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
+        style={{ ...colourStyle(draft.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
         onPaste={(e) => {
           const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"))
           if (files.length) { e.preventDefault(); void attach(files); return }
@@ -271,11 +290,6 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
         >
         <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void attach(f) }} />
 
-        {remoteChanged && (
-          <div className="banner banner--warning editor__banner">
-            <IconAlert /> <span>This note was changed on another device. Your edits will be merged when you save.</span>
-          </div>
-        )}
         {draft.conflictOf && (
           <div className="banner editor__banner"><IconAlert /> <span>This is a conflict copy: the text couldn't be merged automatically. Compare it with the original, keep what you need, then delete this copy.</span></div>
         )}
@@ -294,6 +308,11 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
         </div>
 
         <div className="editor__body">
+          {draft.type === "checklist" && (
+            <div className="editor__desc">
+              <RichEditor compact value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} placeholder="Add a description…" promptForLink={promptForLink} />
+            </div>
+          )}
           {draft.type === "checklist"
             ? <Checklist items={draft.items} onChange={(items) => set({ items })} onPickReminder={pickReminder} />
             : <RichEditor value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} autoFocus={false} promptForLink={promptForLink}
@@ -327,7 +346,7 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
           <span className={`editor__status${state === "error" ? " is-error" : dirty ? " is-dirty" : ""}`} aria-live="polite" title={persisted.current ? formatEdited(draft.updatedAt) : undefined}>
             {dirty && <span className="dot" />} {statusText}
           </span>
-          <button className="btn btn--secondary" onClick={() => void save()} disabled={!dirty || state === "saving"} title="Save (⌘S)"><IconSave /> Save</button>
+          {(!autosave || state === "error") && <button className="btn btn--secondary" onClick={() => void save()} disabled={!dirty || state === "saving"} title="Save (⌘S)"><IconSave /> Save</button>}
           <button className="btn btn--primary" onClick={() => void close()}>Done</button>
         </div>
       </div>

@@ -164,8 +164,10 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   return (
     <AttachmentStore.Provider value={store}>
       <header className="topbar">
-        <button className="btn btn--icon" aria-label="Menu" title="Show or hide the sidebar" onClick={() => (matchMedia("(max-width: 760px)").matches ? setMobileNav(true) : update({ sidebarOpen: !settings.sidebarOpen }))}><IconMenu /></button>
-        {hooks.brand}
+        <div className="topbar__left">
+          <button className="btn btn--icon" aria-label="Menu" title="Show or hide the sidebar" onClick={() => (matchMedia("(max-width: 760px)").matches ? setMobileNav(true) : update({ sidebarOpen: !settings.sidebarOpen }))}><IconMenu /></button>
+          {hooks.brand}
+        </div>
         <div className="search">
           <IconSearch className="search__icon" />
           <input ref={searchRef} className="search__input" type="search" placeholder="Search notes" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search notes"
@@ -173,6 +175,13 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
           {query && <button className="btn btn--icon btn--sm search__clear" aria-label="Clear search" onClick={() => setQuery("")}><IconX /></button>}
         </div>
         <div className="topbar__actions">
+          {view.kind !== "trash" && view.kind !== "archive" && (
+            <>
+              <button className="btn btn--primary btn--sm hide-mobile" title="New note (C)" onClick={() => startNew("text")}><IconPlus /> <span className="topbar__label">New note</span></button>
+              <button className="btn btn--secondary btn--icon hide-mobile" aria-label="New checklist" title="New checklist (L)" onClick={() => startNew("checklist")}><IconList /></button>
+              <span className="topbar__sep hide-mobile" aria-hidden />
+            </>
+          )}
           <button className={`btn btn--icon hide-mobile${filtering ? " is-active" : ""}`} aria-label="Filter" title="Filter" onClick={(e) => filterPop.open(e.currentTarget)}><IconFilter /></button>
           <button className="btn btn--icon hide-mobile" aria-label="Change layout" title={`Layout: ${settings.layout} (⇧⌘G)`} onClick={() => update({ layout: settings.layout === "masonry" ? "grid" : settings.layout === "grid" ? "list" : "masonry" })}>
             {settings.layout === "masonry" ? <IconMasonry /> : settings.layout === "grid" ? <IconGrid /> : <IconRows />}
@@ -208,13 +217,6 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
                   <button className="btn btn--icon" title="Move to bin" aria-label="Move to bin" onClick={() => void bulk({ trashedAt: Date.now(), pinned: false }, "Moved to bin")}><IconTrash /></button>
                 </>
               )}
-            </div>
-          )}
-
-          {view.kind !== "trash" && view.kind !== "archive" && !query && (
-            <div className="composer">
-              <button className="btn btn--primary" title="New note (C)" onClick={() => startNew("text")}><IconPlus /> New note</button>
-              <button className="btn btn--secondary" title="New checklist (L)" onClick={() => startNew("checklist")}><IconList /> New checklist</button>
             </div>
           )}
 

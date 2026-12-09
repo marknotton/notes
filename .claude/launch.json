@@ -1,6 +1,7 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "web", "runtimeExecutable": "yarn", "runtimeArgs": ["dev"], "port": 1420 }
+    { "name": "web", "runtimeExecutable": "yarn", "runtimeArgs": ["dev"], "port": 1420 },
+    { "name": "web-alt", "runtimeExecutable": "yarn", "runtimeArgs": ["dev", "--port", "1431", "--strictPort"], "port": 1431 }
   ]
 }

@@ -8,8 +8,35 @@ export const NOTE_COLOURS = [
 ] as const
 export type NoteColour = (typeof NOTE_COLOURS)[number]
 
-export const colourLabel = (c: string) => (c === "default" ? "No colour" : c[0].toUpperCase() + c.slice(1))
-export const colourVar = (c: string) => `var(--note-${(NOTE_COLOURS as readonly string[]).includes(c) ? c : "default"})`
+/** Notes can also have any colour of your own, stored as #rrggbb */
+export const isHex = (c: string) => /^#[0-9a-f]{6}$/i.test(c)
+
+/** Accepts "#abc", "abc", "#aabbcc" or "AABBCC" and returns "#aabbcc", or null */
+export function parseHex(raw: string): string | null {
+  const t = raw.trim().replace(/^#/, "")
+  if (/^[0-9a-f]{3}$/i.test(t)) return `#${t.split("").map((x) => x + x).join("")}`.toLowerCase()
+  return /^[0-9a-f]{6}$/i.test(t) ? `#${t}`.toLowerCase() : null
+}
+
+export const colourLabel = (c: string) => (c === "default" ? "No colour" : isHex(c) ? c.toUpperCase() : c[0].toUpperCase() + c.slice(1))
+export const colourVar = (c: string) => (isHex(c) ? c : `var(--note-${(NOTE_COLOURS as readonly string[]).includes(c) ? c : "default"})`)
+
+/** Black or white text, whichever reads better on this colour (WCAG relative luminance) */
+export function inkFor(hex: string): "#1b1a24" | "#f6f5fb" {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const v = parseInt(hex.slice(i, i + 2), 16) / 255
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? "#1b1a24" : "#f6f5fb"
+}
+
+/** Inline style for a note's colour: the background, and readable text when it's a custom colour */
+export function colourStyle(c: string): Record<string, string> {
+  if (!isHex(c)) return { background: colourVar(c) }
+  const ink = inkFor(c)
+  const mix = (pct: number) => `color-mix(in srgb, ${ink} ${pct}%, transparent)`
+  return { background: c, "--text": ink, "--text-2": mix(78), "--text-3": mix(58), "--border": mix(16), "--surface": `color-mix(in srgb, ${ink} 9%, ${c})` }
+}
 
 const svg = (body: string, size = 24) =>
   `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}' viewBox='0 0 ${size} ${size}'>${body}</svg>`)}")`

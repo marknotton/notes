@@ -1,9 +1,12 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
+import { TaskItem, TaskList } from "@tiptap/extension-list"
 import { Placeholder } from "@tiptap/extensions"
 import type { RichNode } from "../../shared/model"
-import { IconBold, IconBullets, IconCode, IconDivider, IconH1, IconH2, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
+import { looksLikeMarkdown, markdownToRich } from "../../shared/markdown"
+import { richToMarkdown } from "../../shared/text"
+import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
 import { openExternal } from "../lib/platform"
 import { extraExtensions } from "./editorExtensions"
 
@@ -19,16 +22,22 @@ interface Props {
   /** Asks for a URL (window.prompt doesn't work in Tauri) */
   promptForLink: (current: string) => Promise<string | null>
   editorRef?: (e: Editor | null) => void
+  /** A short description box: no toolbar, no Markdown view */
+  compact?: boolean
 }
 
-export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef }: Props) {
+export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact }: Props) {
   const changing = useRef(false)
+  const instance = useRef<Editor | null>(null)
+  const [markdown, setMarkdown] = useState(false)
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
         link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" } }
       }),
+      TaskList,
+      TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder }),
       ...extraExtensions()
     ],
@@ -41,6 +50,15 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
         const a = (event.target as HTMLElement).closest("a")
         if (a && (event.metaKey || event.ctrlKey)) { void openExternal(a.href); return true }
         return false
+      },
+      // Pasted Markdown becomes formatted text. Ordinary text and rich pastes are left alone
+      handlePaste: (view, event) => {
+        const data = event.clipboardData
+        const plain = data?.getData("text/plain") ?? ""
+        if (!plain || !looksLikeMarkdown(plain) || view.state.selection.$from.parent.type.name === "codeBlock") return false
+        if (/<(h[1-6]|ul|ol|li|strong|b|em|i|table|a|blockquote)[\s>]/i.test(data?.getData("text/html") ?? "")) return false
+        instance.current?.chain().focus().insertContent(markdownToRich(plain).content ?? []).run()
+        return true
       }
     },
     onUpdate: ({ editor }) => {
@@ -50,7 +68,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
     }
   })
 
-  useEffect(() => { editorRef?.(editor) }, [editor, editorRef])
+  useEffect(() => { instance.current = editor; editorRef?.(editor) }, [editor, editorRef])
 
   // Outside changes (a sync arriving while the note is open, not dirty)
   useEffect(() => {
@@ -62,21 +80,42 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
   }, [editor, value])
 
   if (!editor) return null
+  if (markdown && !compact) {
+    return (
+      <div className="rich-editor">
+        <MarkdownBox value={value} onChange={onChange} />
+        <div className="rich-toolbar" role="toolbar" aria-label="Markdown view">
+          <span className="text-3">Editing as Markdown</span>
+          <span className="spacer" />
+          <button type="button" className="btn btn--sm btn--secondary" onClick={() => setMarkdown(false)}>Back to formatted text</button>
+        </div>
+      </div>
+    )
+  }
   return (
-    <div className="rich-editor">
+    <div className={`rich-editor${compact ? " rich-editor--compact" : ""}`}>
       <EditorContent editor={editor} />
-      <Toolbar editor={editor} promptForLink={promptForLink} />
+      {!compact && <Toolbar editor={editor} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} />}
     </div>
   )
 }
 
-function Toolbar({ editor, promptForLink }: { editor: Editor, promptForLink: Props["promptForLink"] }) {
+/** The note's text as Markdown. Typing updates the note straight away; the box keeps its own text so the caret never jumps */
+function MarkdownBox({ value, onChange }: { value: RichNode | null, onChange: (doc: RichNode) => void }) {
+  const [text, setText] = useState(() => richToMarkdown(value))
+  return (
+    <textarea className="rich-editor__md" value={text} spellCheck={false} autoFocus placeholder="Write Markdown…" aria-label="Markdown"
+      onChange={(e) => { setText(e.target.value); onChange(markdownToRich(e.target.value)) }} />
+  )
+}
+
+function Toolbar({ editor, promptForLink, onMarkdown }: { editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void }) {
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
       bold: e.isActive("bold"), italic: e.isActive("italic"), underline: e.isActive("underline"), strike: e.isActive("strike"),
       h1: e.isActive("heading", { level: 1 }), h2: e.isActive("heading", { level: 2 }),
-      bullet: e.isActive("bulletList"), ordered: e.isActive("orderedList"), quote: e.isActive("blockquote"), code: e.isActive("codeBlock"),
+      bullet: e.isActive("bulletList"), ordered: e.isActive("orderedList"), task: e.isActive("taskList"), quote: e.isActive("blockquote"), code: e.isActive("codeBlock"),
       link: e.isActive("link"), canUndo: e.can().undo(), canRedo: e.can().redo()
     })
   })
@@ -103,10 +142,12 @@ function Toolbar({ editor, promptForLink }: { editor: Editor, promptForLink: Pro
       <span className="rich-toolbar__sep" />
       <T on={s.bullet} label="Bulleted list" onClick={() => chain().toggleBulletList().run()}><IconBullets /></T>
       <T on={s.ordered} label="Numbered list" onClick={() => chain().toggleOrderedList().run()}><IconNumbers /></T>
+      <T on={s.task} label="Checklist" onClick={() => chain().toggleTaskList().run()}><IconCheckbox /></T>
       <T on={s.quote} label="Quote" onClick={() => chain().toggleBlockquote().run()}><IconQuote /></T>
       <T on={s.code} label="Code" onClick={() => chain().toggleCodeBlock().run()}><IconCode /></T>
       <T label="Divider" onClick={() => chain().setHorizontalRule().run()}><IconDivider /></T>
       <span className="spacer" />
+      <button type="button" className="btn btn--sm btn--ghost rich-toolbar__md" title="Edit as Markdown" onClick={onMarkdown}>Markdown</button>
       <T label="Undo" disabled={!s.canUndo} onClick={() => chain().undo().run()}><IconUndo /></T>
       <T label="Redo" disabled={!s.canRedo} onClick={() => chain().redo().run()}><IconRedo /></T>
     </div>

@@ -101,7 +101,7 @@ describe("text helpers", () => {
     ] }
     expect(richToText(doc)).toBe("Hello\nbold world\none")
     const n = newNote("x", { title: "T", body: doc, items: [item("a", { text: "milk", done: true })] })
-    expect(noteToMarkdown(n)).toBe("# T\n\n## Hello\n**bold** world\n- one\n\n- [x] milk")
+    expect(noteToMarkdown(n)).toBe("# T\n\n## Hello\n\n**bold** world\n\n- one\n\n- [x] milk")
   })
 
   it("searches every word, accent-insensitive, ranking title hits", () => {
