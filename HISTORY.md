@@ -1,5 +1,9 @@
 # History
 
+## v0.2.5 (2026-12-16)
+
+- Settings is now one page with a sidebar; frame pictures for cards (drag, zoom, rotate); picture height and shape options; layout button moved into Settings
+
 ## v0.2.4 (2026-12-16)
 
 - Updates and fixes
