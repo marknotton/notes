@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Note } from "../../shared/model"
-import { IconArchive, IconCheckbox, IconFilter, IconGrid, IconMasonry, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconRows, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
+import { IconArchive, IconCheckbox, IconFilter, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
 import { NOTE_COLOURS, colourLabel, colourVar } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import type { AppSettings } from "../lib/settings"
@@ -10,6 +10,7 @@ import { Popover, usePopover } from "../components/Popover"
 import { toast } from "../components/Toasts"
 import type { useDialogs } from "../components/Dialogs"
 import { ColourPicker } from "./pickers"
+import { PixelField } from "../components/SettingsDialog"
 import { NoteCard, type CardActions } from "./NoteCard"
 import { NoteEditor } from "./NoteEditor"
 import { NoteGrid } from "./NoteGrid"
@@ -186,9 +187,6 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
             </>
           )}
           <button className={`btn btn--icon hide-mobile${filtering ? " is-active" : ""}`} aria-label="Filter" title="Filter" onClick={(e) => filterPop.open(e.currentTarget)}><IconFilter /></button>
-          <button className="btn btn--icon hide-mobile" aria-label="Change layout" title={`Layout: ${settings.layout} (⇧⌘G)`} onClick={() => update({ layout: settings.layout === "masonry" ? "grid" : settings.layout === "grid" ? "list" : "masonry" })}>
-            {settings.layout === "masonry" ? <IconMasonry /> : settings.layout === "grid" ? <IconGrid /> : <IconRows />}
-          </button>
           {hooks.topRight}
         </div>
       </header>
@@ -251,7 +249,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       {editing && (
         <NoteEditor key={editing.note.id} store={store} note={editing.note} isNew={editing.isNew} autosave={settings.autosave} labels={labels}
           dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={() => setEditing(null)} onDirty={onDirty} groupNames={groupNames}
-          onShare={hooks.onShare} onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
+          onShare={hooks.onShare} pictures={{ settings, update }} onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
       )}
 
       {picPop.anchor && (
@@ -269,7 +267,8 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
               <button aria-pressed={settings.pictureHeight === "natural"} onClick={() => update({ pictureHeight: "natural" })}>Natural</button>
             </div>
           </div>
-          <p className="menu__hint text-3">Fill and a fixed height crop the picture to keep cards tidy. These apply to every card.</p>
+          <div className="menu__row"><span>{settings.pictureHeight === "fixed" ? "Height" : "Max height"}</span><PixelField value={settings.pictureMaxHeight} onCommit={(n) => update({ pictureMaxHeight: n })} /></div>
+          <p className="menu__hint text-3">Fill and a fixed height crop the picture to keep cards tidy. These apply to every card. Open a picture to position it within its frame.</p>
         </Popover>
       )}
       {colourPop.anchor && colourFor && (

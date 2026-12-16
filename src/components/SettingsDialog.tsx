@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 import { IconGrid, IconMasonry, IconMoon, IconRows, IconSun, IconX, IconDevice } from "../icons"
 import { GRADIENTS, PATTERNS, backgroundCss } from "../lib/backgrounds"
 import { DEFAULT_SETTINGS, type AppSettings, type ThemePreset } from "../lib/settings"
@@ -31,28 +31,31 @@ const ACCENTS = ["#5b4bdb", "#2f6fea", "#0f9d9a", "#2f8a5b", "#d48a0b", "#e0573a
 
 export function SettingsDialog({ settings: s, update, onClose, extraTabs = [], initialTab }: Props) {
   const tabs: SettingsTab[] = [
-    { id: "appearance", label: "Appearance", render: () => <Appearance s={s} update={update} /> },
+    { id: "appearance", label: "Appearance", render: () => <Look s={s} update={update} /> },
+    { id: "cards", label: "Cards and pictures", render: () => <Cards s={s} update={update} /> },
     { id: "behaviour", label: "Behaviour", render: () => <Behaviour s={s} update={update} /> },
     ...extraTabs
   ]
   const [tab, setTab] = useState(initialTab && tabs.some((t) => t.id === initialTab) ? initialTab : "appearance")
   const current = tabs.find((t) => t.id === tab) ?? tabs[0]
 
+  // One fixed-size window with the pages down the left, so nothing jumps about between them
   return (
-    <Modal onCancel={onClose} wide>
-      <div className="settings">
-        <div className="settings__head">
-          <h2 className="modal__title">Settings</h2>
-          <button className="btn btn--icon" aria-label="Close settings" onClick={onClose}><IconX /></button>
-        </div>
-        <div className="settings__tabs" role="tablist">
-          <div className="segmented">
-            {tabs.map((t) => (
-              <button key={t.id} role="tab" aria-pressed={t.id === current.id} aria-selected={t.id === current.id} onClick={() => setTab(t.id)}>{t.label}</button>
-            ))}
+    <Modal onCancel={onClose} wide className="modal--prefs">
+      <div className="prefs">
+        <nav className="prefs__nav" aria-label="Settings pages">
+          <h2 className="prefs__title">Settings</h2>
+          {tabs.map((t) => (
+            <button key={t.id} className="prefs__link" aria-current={t.id === current.id ? "page" : undefined} onClick={() => setTab(t.id)}>{t.label}</button>
+          ))}
+        </nav>
+        <div className="prefs__page">
+          <div className="prefs__head">
+            <h3 className="prefs__heading">{current.label}</h3>
+            <button className="btn btn--icon" aria-label="Close settings" onClick={onClose}><IconX /></button>
           </div>
+          <div className="prefs__body" key={current.id}>{current.render()}</div>
         </div>
-        {current.render()}
       </div>
     </Modal>
   )
@@ -76,7 +79,7 @@ export function Toggle({ checked, onChange, label }: { checked: boolean, onChang
   )
 }
 
-function Appearance({ s, update }: { s: AppSettings, update: Props["update"] }) {
+function Look({ s, update }: { s: AppSettings, update: Props["update"] }) {
   return (
     <>
       <section className="settings__section">
@@ -109,6 +112,35 @@ function Appearance({ s, update }: { s: AppSettings, update: Props["update"] }) 
       </section>
 
       <section className="settings__section">
+        <span className="panel__label">Background</span>
+        <div className="swatches">
+          <button className="swatch swatch--preset" aria-pressed={!s.wallpaper} onClick={() => update({ wallpaper: null })}><i style={{ background: "var(--bg)" }} /> None</button>
+          {[...GRADIENTS, ...PATTERNS].map((b) => (
+            <button key={b.id} className="swatch swatch--preset" aria-pressed={s.wallpaper === b.id} onClick={() => update({ wallpaper: b.id })}>
+              <i style={{ background: "var(--surface)", ...backgroundCss(b.id) }} /> {b.label}
+            </button>
+          ))}
+          <label className="btn btn--secondary btn--sm">
+            Your own image…
+            <input type="file" accept="image/*" hidden onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) void shrinkToDataUrl(f, 1600).then((url) => update({ wallpaper: url }))
+            }} />
+          </label>
+        </div>
+      </section>
+
+      <div className="modal__actions">
+        <button className="btn btn--ghost modal__aside" onClick={() => update({ ...pickAppearance(DEFAULT_SETTINGS) })}>Reset appearance</button>
+      </div>
+    </>
+  )
+}
+
+function Cards({ s, update }: { s: AppSettings, update: Props["update"] }) {
+  return (
+    <>
+      <section className="settings__section">
         <span className="panel__label">Layout</span>
         <Row label="Card layout">
           <div className="segmented">
@@ -133,45 +165,53 @@ function Appearance({ s, update }: { s: AppSettings, update: Props["update"] }) 
         <Row label="Text size" hint={`${Math.round(s.fontScale * 100)}%`}>
           <input className="range" style={{ maxWidth: 220 }} type="range" min={0.85} max={1.3} step={0.05} value={s.fontScale} onChange={(e) => update({ fontScale: Number(e.target.value) })} />
         </Row>
-        <Row label="Pictures on cards" hint="How a picture fills the top of a card">
-          <div className="segmented">
-            <button aria-pressed={s.pictureFit === "cover"} onClick={() => update({ pictureFit: "cover" })}>Fill</button>
-            <button aria-pressed={s.pictureFit === "contain"} onClick={() => update({ pictureFit: "contain" })}>Fit whole picture</button>
-          </div>
-        </Row>
-        <Row label="Picture height" hint="Fixed keeps every card's picture the same size">
-          <div className="segmented">
-            <button aria-pressed={s.pictureHeight === "fixed"} onClick={() => update({ pictureHeight: "fixed" })}>Fixed</button>
-            <button aria-pressed={s.pictureHeight === "natural"} onClick={() => update({ pictureHeight: "natural" })}>Natural</button>
-          </div>
-        </Row>
+        <PictureRows s={s} update={update} />
         <Row label="Show labels and dates on cards">
           <Toggle label="Show card details" checked={s.showCardMeta} onChange={(v) => update({ showCardMeta: v })} />
         </Row>
       </section>
 
-      <section className="settings__section">
-        <span className="panel__label">Background</span>
-        <div className="swatches">
-          <button className="swatch swatch--preset" aria-pressed={!s.wallpaper} onClick={() => update({ wallpaper: null })}><i style={{ background: "var(--bg)" }} /> None</button>
-          {[...GRADIENTS, ...PATTERNS].map((b) => (
-            <button key={b.id} className="swatch swatch--preset" aria-pressed={s.wallpaper === b.id} onClick={() => update({ wallpaper: b.id })}>
-              <i style={{ background: "var(--surface)", ...backgroundCss(b.id) }} /> {b.label}
-            </button>
-          ))}
-          <label className="btn btn--secondary btn--sm">
-            Your own image…
-            <input type="file" accept="image/*" hidden onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) void shrinkToDataUrl(f, 1600).then((url) => update({ wallpaper: url }))
-            }} />
-          </label>
-        </div>
-      </section>
+    </>
+  )
+}
 
-      <div className="modal__actions">
-        <button className="btn btn--ghost modal__aside" onClick={() => update({ ...pickAppearance(DEFAULT_SETTINGS) })}>Reset appearance</button>
-      </div>
+/** A pixel size you can type: it's only applied (and kept within 60 to 600) when you leave the box or press Enter */
+export function PixelField({ value, onCommit }: { value: number, onCommit: (n: number) => void }) {
+  const [text, setText] = useState(String(value))
+  useEffect(() => setText(String(value)), [value])
+  const commit = () => {
+    const n = Math.round(Math.min(600, Math.max(60, Number(text))))
+    if (Number.isFinite(n) && text.trim() !== "") onCommit(n)
+    else setText(String(value))
+  }
+  return (
+    <span className="pixelfield">
+      <input className="input" type="number" inputMode="numeric" min={60} max={600} step={10} value={text} aria-label="Picture height in pixels"
+        onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commit() } }} />
+      px
+    </span>
+  )
+}
+
+/** The picture options, shared by Settings and the menu on a card's picture */
+export function PictureRows({ s, update }: { s: AppSettings, update: (p: Partial<AppSettings>) => void }) {
+  return (
+    <>
+      <Row label="Picture shape" hint="Fill crops to the frame; whole picture shows all of it">
+        <div className="segmented">
+          <button aria-pressed={s.pictureFit === "cover"} onClick={() => update({ pictureFit: "cover" })}>Fill</button>
+          <button aria-pressed={s.pictureFit === "contain"} onClick={() => update({ pictureFit: "contain" })}>Whole picture</button>
+        </div>
+      </Row>
+      <Row label="Picture height" hint="Fixed: every picture the same height. Natural: each keeps its own shape, up to the maximum">
+        <div className="segmented">
+          <button aria-pressed={s.pictureHeight === "fixed"} onClick={() => update({ pictureHeight: "fixed" })}>Fixed</button>
+          <button aria-pressed={s.pictureHeight === "natural"} onClick={() => update({ pictureHeight: "natural" })}>Natural</button>
+        </div>
+      </Row>
+      <Row label={s.pictureHeight === "fixed" ? "Height" : "Maximum height"} hint="In pixels, 60 to 600">
+        <PixelField value={s.pictureMaxHeight} onCommit={(n) => update({ pictureMaxHeight: n })} />
+      </Row>
     </>
   )
 }

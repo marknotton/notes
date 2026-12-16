@@ -44,7 +44,7 @@ export function useDialogs() {
   return { node, prompt, confirm, unsaved }
 }
 
-export function Modal({ children, onCancel, wide }: { children: ReactNode, onCancel: () => void, wide?: boolean }) {
+export function Modal({ children, onCancel, wide, className = "" }: { children: ReactNode, onCancel: () => void, wide?: boolean, className?: string }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onCancel() }
     window.addEventListener("keydown", onKey)
@@ -53,7 +53,7 @@ export function Modal({ children, onCancel, wide }: { children: ReactNode, onCan
 
   return (
     <div className="modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onCancel() }}>
-      <div className={`modal${wide ? " modal--wide" : ""}`} role="dialog" aria-modal="true">{children}</div>
+      <div className={`modal${wide ? " modal--wide" : ""}${className ? ` ${className}` : ""}`} role="dialog" aria-modal="true">{children}</div>
     </div>
   )
 }

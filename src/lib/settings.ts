@@ -27,6 +27,8 @@ export interface AppSettings {
   pictureFit: "cover" | "contain"
   /** Fixed gives every picture the same height; natural follows each picture's shape */
   pictureHeight: "fixed" | "natural"
+  /** Pixels: the height of a card's picture when fixed, or the most it can grow to when natural */
+  pictureMaxHeight: number
   /** App background: none, a pattern id or a data/https URL */
   wallpaper: string | null
   groupBy: GroupBy
@@ -50,6 +52,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showCardMeta: true,
   pictureFit: "cover",
   pictureHeight: "fixed",
+  pictureMaxHeight: 220,
   wallpaper: null,
   groupBy: "none",
   sidebarOpen: true,
@@ -80,6 +83,7 @@ export function sanitiseSettings(raw: unknown): AppSettings {
     showCardMeta: bool(r.showCardMeta, d.showCardMeta),
     pictureFit: pick(r.pictureFit, ["cover", "contain"] as const, d.pictureFit),
     pictureHeight: pick(r.pictureHeight, ["fixed", "natural"] as const, d.pictureHeight),
+    pictureMaxHeight: typeof r.pictureMaxHeight === "number" && Number.isFinite(r.pictureMaxHeight) ? Math.round(Math.min(600, Math.max(60, r.pictureMaxHeight))) : d.pictureMaxHeight,
     wallpaper: typeof r.wallpaper === "string" && r.wallpaper.length < 1_500_000 ? r.wallpaper : null,
     groupBy: pick(r.groupBy, ["none", "label", "colour", "date", "group"] as const, d.groupBy),
     sidebarOpen: bool(r.sidebarOpen, d.sidebarOpen),

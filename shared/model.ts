@@ -42,7 +42,12 @@ export interface Attachment {
   /** Image dimensions, when known */
   width?: number
   height?: number
+  /** How the picture sits in its frame on a card, set by dragging in the viewer */
+  frame?: PictureFrame
 }
+
+/** Pan as a percentage of the picture's own size, zoom as a multiple (1 = filling the frame), rotation in degrees */
+export interface PictureFrame { x: number, y: number, zoom: number, rotate: number }
 
 export interface LinkPreview {
   url: string

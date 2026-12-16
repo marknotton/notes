@@ -20,3 +20,11 @@ describe("sanitiseSettings", () => {
     expect(s.accent).toBeNull()
   })
 })
+
+describe("pictureMaxHeight", () => {
+  it("stays within 60 to 600 and falls back to the default", () => {
+    expect(sanitiseSettings({ pictureMaxHeight: 5000 }).pictureMaxHeight).toBe(600)
+    expect(sanitiseSettings({ pictureMaxHeight: 3 }).pictureMaxHeight).toBe(60)
+    expect(sanitiseSettings({ pictureMaxHeight: "tall" }).pictureMaxHeight).toBe(220)
+  })
+})
