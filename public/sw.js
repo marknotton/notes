@@ -29,7 +29,8 @@ self.addEventListener("fetch", (e) => {
   }
   // Pages: match on the path alone, so "/?share=1…" still finds "/" offline
   const key = req.mode === "navigate" ? url.pathname : req
-  e.respondWith(fetch(req).then((res) => {
+  // GitHub Pages lets browsers keep a page for 10 minutes. "no-cache" makes them check first, so a new version shows on the next load
+  e.respondWith(fetch(req, req.mode === "navigate" ? { cache: "no-cache" } : undefined).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(key, copy)) }
     return res
   }).catch(() => caches.match(key).then((hit) => hit || caches.match("/"))))
