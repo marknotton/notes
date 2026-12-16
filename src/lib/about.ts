@@ -1,24 +1,14 @@
 // ── About: version history and credits ──────────────────────────────────────
-// The release workflow prepends an entry here when it bumps the version, from
-// the notes typed into the workflow form. Hand edits are fine too.
+// The version history comes from HISTORY.md, which the release workflow writes.
+
+import historyMd from "../../HISTORY.md?raw"
+import { parseHistory, type Release } from "./history"
 
 export const APP_VERSION = __APP_VERSION__
 
-export interface Release {
-  version: string
-  date: string
-  notes: string[]
-}
+export type { Release } from "./history"
 
-export const HISTORY: Release[] = [
-  {
-    version: "0.1.0",
-    date: "4 December 2026",
-    notes: [
-      "First version: notes and checklists that live on your device and sync when you're online"
-    ]
-  }
-]
+export const HISTORY: Release[] = parseHistory(historyMd)
 
 export interface Credit { name: string, url: string, licence: string, what: string }
 

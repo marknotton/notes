@@ -90,6 +90,14 @@ export function noteToText(n: Note): string {
   return parts.join("\n\n")
 }
 
+/** Text ready to paste: no blank lines or spaces at the start or end, and none trailing on any line. Indents inside stay */
+export function tidyCopy(text: string): string {
+  return text.replace(/\r\n/g, "\n").split("\n").map((l) => l.replace(/[ \t\u00a0]+$/, "")).join("\n").replace(/^\s+|\s+$/g, "")
+}
+
+/** A note as plain text for the clipboard */
+export const noteToClipboard = (n: Note) => tidyCopy(noteToText(n))
+
 /** Plain text to a minimal Tiptap document (API writes, shared text) */
 export function textToRich(text: string): RichNode {
   const paras = text.replace(/\r\n/g, "\n").split(/\n/)

@@ -19,7 +19,8 @@ import { LabelsDialog } from "./LabelsDialog"
 import { EMPTY_LIST, NO_FILTERS, allLabels, filterNotes, sections, type Filters, type View } from "./view"
 import { newNote } from "../../shared/model"
 import { uuid } from "../lib/store/noteStore"
-import { errorMessage } from "../lib/platform"
+import { copyText, errorMessage } from "../lib/platform"
+import { noteToClipboard } from "../../shared/text"
 
 // ── The board: sidebar, search, cards and the editor ─────────────────────────
 
@@ -124,6 +125,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     },
     colour: (n, anchor) => { setColourFor([n]); colourPop.open(anchor) },
     pictures: (anchor) => picPop.open(anchor),
+    copy: (n) => void copyText(noteToClipboard(n)).then(() => toast("Copied"), () => toast("Couldn't copy. Try again", { kind: "error" })),
     toggleItem: (n, itemId) => n.sensitivity === "encrypted" ? void openNote(n) : void store.update(n.id, (cur) => ({ items: cur.items.map((i) => (i.id === itemId ? { ...i, done: !i.done } : i)) })),
     select: (n) => setSelected((s) => { const x = new Set(s); if (x.has(n.id)) x.delete(n.id); else x.add(n.id); return x })
   }), [openNote, store, dialogs]) // eslint-disable-line react-hooks/exhaustive-deps

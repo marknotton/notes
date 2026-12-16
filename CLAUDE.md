@@ -21,4 +21,7 @@ Working notes and gotchas for this repo. Keep them short and true.
 - `src-tauri/gen/android` is committed, but its `generated/`, `jniLibs` and `tauri.properties` are rebuilt by Tauri and ignored.
 - Releases only come from the Release workflow (Actions › Release), which bumps versions, tags and publishes. Don't tag by hand. Its commit doesn't trigger other workflows (GITHUB_TOKEN), so it starts the Pages build itself.
 - The updater public key lives in `tauri.conf.json`; the private key and the Android keystore are secrets and kept outside the repo. Losing either means installed apps can't update.
+- Versions live in `package.json`, `src-tauri/Cargo.toml`, `Cargo.lock` and the top of `HISTORY.md`; `src/lib/versions.test.ts` and the release workflow fail if they disagree. About reads `HISTORY.md` (no second copy). Release notes above a `---` line are what the update card shows.
+- Changing the local IndexedDB stores means raising `DB_VERSION` and adding a `migrate` step in `src/lib/store/db.ts`.
+- Android test builds: Actions › Android test build (pre-release `android-test`) or `yarn android:install`. Both must be signed with the release keystore.
 - Encrypted notes must go through `Vault.save` (`src/lib/crypto/vault.ts`); `NoteStore.put` throws if an encrypted note still has plain text.

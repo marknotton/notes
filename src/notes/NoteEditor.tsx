@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { contentDiffers, same } from "../../shared/merge"
 import { liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
-import { noteToMarkdown, richToText, textToRich } from "../../shared/text"
+import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
 import { IconArchive, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
@@ -365,7 +365,8 @@ export function NoteEditor({ store, note, isNew, autosave, labels, dialogs, sync
       {morePop.anchor && (
         <Popover anchor={morePop.anchor} onClose={morePop.close} align="end">
           {onSensitivity && <button className="menu__item" onClick={() => { morePop.close(); onSensitivity(draft, set) }}><IconShield /> Lock or encrypt…</button>}
-          <button className="menu__item" onClick={() => { morePop.close(); void copyText(noteToMarkdown(draft)).then(() => toast("Copied as Markdown")) }}><IconCopy /> Copy as Markdown</button>
+          <button className="menu__item" onClick={() => { morePop.close(); void copyText(noteToClipboard(draft)).then(() => toast("Copied")) }}><IconCopy /> Copy text</button>
+          <button className="menu__item" onClick={() => { morePop.close(); void copyText(tidyCopy(noteToMarkdown(draft))).then(() => toast("Copied as Markdown")) }}><IconCopy /> Copy as Markdown</button>
           <button className="menu__item" onClick={async () => {
             morePop.close()
             const { id: _id, ...rest } = draft

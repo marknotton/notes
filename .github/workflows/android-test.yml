@@ -1,0 +1,90 @@
+# A test build of the Android app from any branch, without making a release.
+# Actions › Android test build › Run workflow. It replaces the files on the
+# "android-test" pre-release, so this link always has the newest build:
+#   https://github.com/marknotton/notes/releases/download/android-test/Notes_android_test.apk
+# It's signed with the same key as real releases, so it installs over them (and
+# the other way round). A pre-release never counts as "latest", so installed
+# apps won't offer it as an update.
+name: Android test build
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Branch or commit to build"
+        required: false
+        default: main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-test
+  cancel-in-progress: true
+
+env:
+  VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+  VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+  VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+  VITE_FIREBASE_STORAGE_BUCKET: ${{ vars.VITE_FIREBASE_STORAGE_BUCKET }}
+  VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+  VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+  VITE_FIREBASE_REGION: ${{ vars.VITE_FIREBASE_REGION }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: corepack enable
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: yarn install --immutable
+      - name: Write the keystore
+        working-directory: src-tauri/gen/android
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE" ] || { echo "::error::ANDROID_KEYSTORE_BASE64 isn't set"; exit 1; }
+          echo "$KEYSTORE" | base64 --decode > "$RUNNER_TEMP/notes.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/notes.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=${KEY_PASSWORD:-$STORE_PASSWORD}"
+          } > keystore.properties
+      - name: Build the APK
+        run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" yarn tauri android build --apk
+      - name: Publish it as the android-test pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          apk=$(find src-tauri/gen/android/app/build/outputs/apk -name "*-release.apk" | head -1)
+          [ -n "$apk" ] || { echo "No signed APK was built"; exit 1; }
+          cp "$apk" Notes_android_test.apk
+          sha=$(git rev-parse --short HEAD)
+          version=$(node -p 'require("./package.json").version')
+          notes="Test build of v${version} from ${{ inputs.ref }} (${sha}), $(date -u +'%Y-%m-%d %H:%M UTC'). Not a release: installed apps don't offer it as an update."
+          if gh release view android-test >/dev/null 2>&1; then
+            gh release edit android-test --prerelease --notes "$notes" --title "Android test build"
+          else
+            gh release create android-test --prerelease --target "${{ github.sha }}" --title "Android test build" --notes "$notes"
+          fi
+          gh release upload android-test Notes_android_test.apk --clobber

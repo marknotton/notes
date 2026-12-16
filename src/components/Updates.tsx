@@ -71,7 +71,15 @@ export function UpdateNotice() {
     const t = setTimeout(() => {
       void checkForUpdate().then((r) => { if (r.status === "available" && r.version !== skippedVersion.get()) setShown(true) })
     }, 3000)
-    return () => clearTimeout(t)
+    // Phones keep apps open for days, so look again when it comes back to the front (at most hourly)
+    let last = Date.now()
+    const back = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < 3_600_000) return
+      last = Date.now()
+      void checkForUpdate().then((r) => { if (r.status === "available" && r.version !== skippedVersion.get()) { setShown(true); setClosed(false) } })
+    }
+    document.addEventListener("visibilitychange", back)
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", back) }
   }, [])
   if (!shown || closed) return null
   const busy = s.status === "downloading" || s.status === "restarting"

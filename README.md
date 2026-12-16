@@ -31,6 +31,13 @@ yarn android:dev                                         # run on a connected ph
 yarn tauri android build --apk --debug --target aarch64  # debug APK
 ```
 
+To try your own build on a phone, either:
+
+- **From GitHub:** Actions › **Android test build** › Run workflow. The signed `.apk` lands on the `android-test` pre-release at `https://github.com/marknotton/notes/releases/download/android-test/Notes_android_test.apk`. It never counts as a release, so installed apps don't offer it as an update.
+- **From this Mac:** `yarn android:install` builds and installs on a connected device. It needs `src-tauri/gen/android/keystore.properties` (ignored by git) pointing at the same keystore as the releases; any other key and Android refuses to install over the release app.
+
+Both are signed with the release key, so they install over a release and the other way round.
+
 The Android project in `src-tauri/gen/android` is committed. Sharing to Notes from other apps goes through `ShareBridge.kt`, which hands the content to Rust over JNI.
 
 ### Firebase
@@ -52,9 +59,13 @@ Set `VITE_FIREBASE_EMULATORS=1` to point the app at the emulators.
 
 Releases are made by hand: on GitHub, **Actions › Release › Run workflow**, enter a version (such as `0.2.0`) and an optional one-line summary. The workflow:
 
-1. bumps the version in `package.json` and `src-tauri/Cargo.toml`, adds it to `HISTORY.md`, commits `Release vX.Y.Z` to `main` and tags it
+1. bumps the version in `package.json` and `src-tauri/Cargo.toml`, adds it to `HISTORY.md` (the summary you typed, or the commit subjects since the last release), checks every version agrees, commits `Release vX.Y.Z` to `main` and tags it
 2. builds the macOS universal `.dmg`, the Windows `.msi` and setup `.exe`, and a signed Android `.apk`
 3. publishes the release once all of them have built, and rebuilds the web app
+
+`HISTORY.md` is the only home for release notes: About reads it, and the release page's "what's new" (shown in the update card) is the same text. Each app checks for updates on launch and again whenever it comes back to the front (at most hourly).
+
+Stored data has its own version, `DB_VERSION` in `src/lib/store/db.ts`: raise it and add a step to `migrate` whenever the local stores change. An app that finds data from a newer version refuses to open it rather than risk damaging it.
 
 Installed desktop apps update themselves from the release's `latest.json`. The Android app checks GitHub for a newer release and offers to download the `.apk`.
 

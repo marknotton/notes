@@ -1,6 +1,6 @@
 import { memo, type MouseEvent } from "react"
 import { liveItems, type Note } from "../../shared/model"
-import { IconArchive, IconBell, IconCheckbox, IconLock, IconPalette, IconPin, IconRestore, IconShield, IconTrash, IconUnarchive, IconUsers, IconPaperclip, IconCheck } from "../icons"
+import { IconArchive, IconBell, IconCheckbox, IconLock, IconPalette, IconPin, IconRestore, IconShield, IconTrash, IconUnarchive, IconUsers, IconPaperclip, IconCheck, IconCopy } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { RichPreview } from "./RichPreview"
 import { formatWhen, formatEdited } from "./format"
@@ -19,6 +19,7 @@ export interface CardActions {
   purge: (n: Note) => void
   colour: (n: Note, anchor: HTMLElement) => void
   pictures: (anchor: HTMLElement) => void
+  copy: (n: Note) => void
   toggleItem: (n: Note, itemId: string) => void
   select: (n: Note, additive: boolean) => void
 }
@@ -118,6 +119,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
             </>
           ) : (
             <>
+              {!hidden && <button className="btn btn--icon btn--sm" aria-label="Copy text" title="Copy text" onClick={stop(() => actions.copy(n))}><IconCopy /></button>}
               <button className="btn btn--icon btn--sm" aria-label="Colour" title="Colour and background" onClick={(e) => { e.stopPropagation(); actions.colour(n, e.currentTarget) }}><IconPalette /></button>
               <button className="btn btn--icon btn--sm" aria-label={n.archived ? "Restore from archive" : "Archive"} title={n.archived ? "Restore from archive" : "Archive"} onClick={stop(() => actions.archive(n))}>{n.archived ? <IconUnarchive /> : <IconArchive />}</button>
               <button className="btn btn--icon btn--sm" aria-label="Move to bin" title="Move to bin" onClick={stop(() => actions.trash(n))}><IconTrash /></button>

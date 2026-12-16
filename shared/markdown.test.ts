@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { looksLikeMarkdown, markdownToRich } from "./markdown"
-import { richToMarkdown, richToText } from "./text"
+import { richToMarkdown, richToText, tidyCopy } from "./text"
 
 const roundTrip = (md: string) => richToMarkdown(markdownToRich(md))
 
@@ -68,5 +68,11 @@ describe("spotting Markdown", () => {
   })
   it("says no to ordinary text", () => {
     for (const t of ["Just a sentence.", "Pick up milk, bread and eggs", "A single *star", "price is 5 - 3 = 2", "https://example.com/a_b_c"]) expect(looksLikeMarkdown(t), t).toBe(false)
+  })
+})
+
+describe("tidyCopy", () => {
+  it("trims the ends and trailing spaces but keeps indents", () => {
+    expect(tidyCopy("\n\n  Title  \n  \n   - item   \t\n\n")).toBe("Title\n\n   - item")
   })
 })

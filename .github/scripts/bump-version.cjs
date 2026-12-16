@@ -13,7 +13,19 @@ fs.writeFileSync(cargo, fs.readFileSync(cargo, "utf8").replace(/^version = ".*"$
 const lock = "src-tauri/Cargo.lock"
 fs.writeFileSync(lock, fs.readFileSync(lock, "utf8").replace(/(\[\[package\]\]\nname = "notes"\nversion = )".*"/, `$1"${v}"`))
 const date = new Date().toISOString().slice(0, 10)
-const notes = (process.env.NOTES || "").trim()
+// Notes typed into the form win; otherwise the commit subjects since the last release
+const { execSync } = require("child_process")
+const typed = (process.env.NOTES || "").trim()
+let lines = typed ? [typed] : []
+if (!lines.length) {
+  try {
+    const last = execSync("git describe --tags --abbrev=0", { encoding: "utf8" }).trim()
+    lines = execSync(`git log ${last}..HEAD --no-merges --pretty=%s`, { encoding: "utf8" }).split("\n").map((l) => l.trim()).filter((l) => l && !/^Release v\d/.test(l))
+  } catch { /* no earlier tag */ }
+}
+if (!lines.length) lines = ["Updates and fixes"]
 const old = fs.existsSync("HISTORY.md") ? fs.readFileSync("HISTORY.md", "utf8").replace(/^# History\n+/, "") : ""
-fs.writeFileSync("HISTORY.md", `# History\n\n## v${v} (${date})\n\n${notes ? `- ${notes}\n` : "- Updates and fixes\n"}\n${old}`)
+fs.writeFileSync("HISTORY.md", `# History\n\n## v${v} (${date})\n\n${lines.map((l) => `- ${l}`).join("\n")}\n\n${old}`)
+// The release page's text (not committed): the notes, then a rule, then install help
+fs.writeFileSync(".release-notes.md", lines.map((l) => `- ${l}`).join("\n") + "\n")
 fs.appendFileSync(process.env.GITHUB_OUTPUT, `tag=v${v}\nversion=${v}\n`)

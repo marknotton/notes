@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react"
 import { APP_VERSION } from "./about"
-import { installerUrl, latestVersion } from "./download"
+import { forgetLatest, installerUrl, latestNotes, latestVersion } from "./download"
 import { DOWNLOAD_URL, isAndroidApp, isDesktop, openExternal } from "./platform"
 
 // ── Desktop updates ───────────────────────────────────────────────────────────
@@ -40,11 +40,15 @@ export function isNewer(a: string, b: string): boolean {
   return false
 }
 
+/** The release page's text above the "---" rule: the notes, without the install help below it */
+export const whatsNew = (body?: string) => body?.split(/^---\s*$/m)[0].trim() || undefined
+
 async function checkAndroid(): Promise<UpdateState> {
   set({ status: "checking" })
+  forgetLatest()
   const v = await latestVersion()
   if (!v) set({ status: "current" })
-  else set(isNewer(v, APP_VERSION) ? { status: "available", version: v } : { status: "current" })
+  else set(isNewer(v, APP_VERSION) ? { status: "available", version: v, notes: await latestNotes() } : { status: "current" })
   return state
 }
 export const RELEASES_URL = DOWNLOAD_URL
@@ -60,7 +64,7 @@ export async function checkForUpdate(): Promise<UpdateState> {
     // A spinner that flashes for a split second looks broken, so give it a moment
     const [found] = await Promise.all([check({ timeout: 20_000 }), new Promise((r) => setTimeout(r, 600))])
     pending = found as Update | null
-    set(pending ? { status: "available", version: pending.version, notes: pending.body?.trim() || undefined } : { status: "current" })
+    set(pending ? { status: "available", version: pending.version, notes: whatsNew(pending.body) } : { status: "current" })
   } catch (e) {
     pending = null
     const msg = String(e)

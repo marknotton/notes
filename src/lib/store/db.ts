@@ -42,16 +42,34 @@ export type NotesDb = IDBPDatabase<NotesSchema>
 
 export const dbName = (scope: string) => `notes-${scope}`
 
-export function openNotesDb(scope: string): Promise<NotesDb> {
-  return openDB<NotesSchema>(dbName(scope), 1, {
-    upgrade(db) {
-      db.createObjectStore("notes", { keyPath: "id" })
-      db.createObjectStore("base", { keyPath: "id" })
-      db.createObjectStore("outbox", { keyPath: "noteId" }).createIndex("byNext", "nextAttemptAt")
-      db.createObjectStore("meta")
-      db.createObjectStore("blobs", { keyPath: "id" }).createIndex("byNote", "noteId")
-    }
-  })
+/**
+ * The version of what's stored on this device. Raise it by one whenever the
+ * stores or the shape of what they hold changes, and add a step to `migrate`
+ * for the version you're moving to. Steps run in order, so a device that skipped
+ * a release still ends up right. (Notes themselves are tolerant: missing fields
+ * get defaults when read, so only structural changes need a step.)
+ */
+export const DB_VERSION = 1
+
+export function migrate(db: IDBPDatabase<NotesSchema>, from: number) {
+  if (from < 1) {
+    db.createObjectStore("notes", { keyPath: "id" })
+    db.createObjectStore("base", { keyPath: "id" })
+    db.createObjectStore("outbox", { keyPath: "noteId" }).createIndex("byNext", "nextAttemptAt")
+    db.createObjectStore("meta")
+    db.createObjectStore("blobs", { keyPath: "id" }).createIndex("byNote", "noteId")
+  }
+  // if (from < 2) { … }
+}
+
+export async function openNotesDb(scope: string): Promise<NotesDb> {
+  try {
+    return await openDB<NotesSchema>(dbName(scope), DB_VERSION, { upgrade: (db, from) => migrate(db, from) })
+  } catch (e) {
+    // A newer version of the app already moved this data on. Opening it with older code could damage it
+    if (e instanceof DOMException && e.name === "VersionError") throw new Error("This device holds notes saved by a newer version of Notes. Update the app to open them.")
+    throw e
+  }
 }
 
 /** Removes everything this device holds for an account (sign out → "remove from this device") */

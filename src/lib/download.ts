@@ -28,12 +28,17 @@ export function installerUrl(version: string, target: OS = os): string {
   return DOWNLOAD_URL
 }
 
-let latest: Promise<string | null> | null = null
-export const latestVersion = () => (latest ??= fetch("https://api.github.com/repos/marknotton/notes/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
+let latest: Promise<{ tag_name?: string, body?: string } | null> | null = null
+const latestRelease = () => (latest ??= fetch("https://api.github.com/repos/marknotton/notes/releases/latest", { headers: { Accept: "application/vnd.github+json" } })
   .then((r) => (r.ok ? r.json() : null))
-  .then((j) => (j && typeof j.tag_name === "string" ? (j.tag_name as string).replace(/^v/, "") : null))
   .catch(() => null)
-  .then((v) => { if (!v) latest = null; return v }))
+  .then((j) => { if (!j) latest = null; return j }))
+
+/** Asks GitHub again next time instead of reusing the answer, for re-checks while the app stays open */
+export const forgetLatest = () => { latest = null }
+
+export const latestVersion = () => latestRelease().then((j) => (j && typeof j.tag_name === "string" ? j.tag_name.replace(/^v/, "") : null))
+export const latestNotes = () => latestRelease().then((j) => (typeof j?.body === "string" ? j.body.split(/^---\s*$/m)[0].trim() || undefined : undefined))
 
 /** The latest installer for this device, once GitHub says which version that is */
 export function useAppDownload(): { url: string, label: string } {
