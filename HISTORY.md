@@ -1,5 +1,9 @@
 # History
 
+## v0.2.4 (2026-12-16)
+
+- Updates and fixes
+
 ## v0.2.3 (2026-12-09)
 
 - First complete release: Mac, Windows and Android apps, with in-app updates
