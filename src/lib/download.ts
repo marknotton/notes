@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react"
+import { isNewer } from "./version"
 import { DOWNLOAD_URL, REPO_URL, isTauri } from "./platform"
 
 // ── Direct downloads ──────────────────────────────────────────────────────────
-// Links straight to the installer for this device (the universal .dmg on a
+// Links straight to the installer for this device (the Apple silicon .dmg on a
 // Mac, the setup .exe on Windows, the .apk on Android) instead of the
 // releases page. Anything else gets the releases page.
 
@@ -22,7 +23,8 @@ export const os: OS = (() => {
 export function installerUrl(version: string, target: OS = os): string {
   const v = version.replace(/^v/, "")
   const base = `${REPO_URL}/releases/download/v${v}`
-  if (target === "mac") return `${base}/Notes_${v}_universal.dmg`
+  // Releases up to 0.2.5 were universal; Intel Macs were dropped after that
+  if (target === "mac") return `${base}/Notes_${v}_${isNewer(v, "0.2.5") ? "aarch64" : "universal"}.dmg`
   if (target === "windows") return `${base}/Notes_${v}_x64-setup.exe`
   if (target === "android") return `${base}/Notes_${v}_android.apk`
   return DOWNLOAD_URL

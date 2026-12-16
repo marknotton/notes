@@ -3,7 +3,7 @@
 Local-first notes, checklists and links for me and my family. One codebase ships as:
 
 - **Web app (PWA)** at [notes.marknotton.uk](https://notes.marknotton.uk), served by GitHub Pages
-- **Desktop app**: macOS (universal `.dmg`) and Windows (`.msi` / `.exe`) built with Tauri v2
+- **Desktop app**: macOS (Apple silicon `.dmg`; no Intel Macs) and Windows (`.msi` / `.exe`) built with Tauri v2
 - **Android app**: a signed `.apk`, also built with Tauri v2
 
 Notes are saved on your device first and sync through Firebase when you're online. A REST API lets Home Assistant and other tools read and write notes.
@@ -60,7 +60,7 @@ Set `VITE_FIREBASE_EMULATORS=1` to point the app at the emulators.
 Releases are made by hand: on GitHub, **Actions › Release › Run workflow**, enter a version (such as `0.2.0`) and an optional one-line summary. The workflow:
 
 1. bumps the version in `package.json` and `src-tauri/Cargo.toml`, adds it to `HISTORY.md` (the summary you typed, or the commit subjects since the last release), checks every version agrees, commits `Release vX.Y.Z` to `main` and tags it
-2. builds the macOS universal `.dmg`, the Windows `.msi` and setup `.exe`, and a signed Android `.apk`
+2. builds the macOS Apple silicon `.dmg`, the Windows `.msi` and setup `.exe`, and a signed Android `.apk`
 3. publishes the release once all of them have built, and rebuilds the web app
 
 `HISTORY.md` is the only home for release notes: About reads it, and the release page's "what's new" (shown in the update card) is the same text. Each app checks for updates on launch and again whenever it comes back to the front (at most hourly).

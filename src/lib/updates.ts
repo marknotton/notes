@@ -1,5 +1,7 @@
 import { useSyncExternalStore } from "react"
 import { APP_VERSION } from "./about"
+import { isNewer } from "./version"
+export { isNewer }
 import { forgetLatest, installerUrl, latestNotes, latestVersion } from "./download"
 import { DOWNLOAD_URL, isAndroidApp, isDesktop, openExternal } from "./platform"
 
@@ -32,13 +34,6 @@ const subs = new Set<() => void>()
 const set = (s: UpdateState) => { state = s; subs.forEach((f) => f()) }
 
 export const canUpdate = isDesktop || isAndroidApp
-
-/** True if version a is newer than b (1.10.0 > 1.9.3) */
-export function isNewer(a: string, b: string): boolean {
-  const x = a.replace(/^v/, "").split(".").map(Number), y = b.replace(/^v/, "").split(".").map(Number)
-  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0)
-  return false
-}
 
 /** The release page's text above the "---" rule: the notes, without the install help below it */
 export const whatsNew = (body?: string) => body?.split(/^---\s*$/m)[0].trim() || undefined

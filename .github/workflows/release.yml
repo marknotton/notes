@@ -2,7 +2,7 @@
 #
 # 1. Bumps the version (package.json, Cargo.toml), adds it to HISTORY.md,
 #    commits "Release vX.Y.Z" to main and tags it.
-# 2. Builds in parallel: macOS universal .dmg, Windows .msi and setup .exe,
+# 2. Builds in parallel: macOS (Apple silicon) .dmg, Windows .msi and setup .exe,
 #    and a signed Android .apk, all attached to a draft release.
 # 3. Publishes the release once every build has worked. Desktop apps update
 #    themselves from its latest.json; the Android app offers the new .apk.
@@ -79,7 +79,7 @@ jobs:
 
           ---
 
-          **Downloads:** \`.dmg\` for macOS (Apple silicon and Intel), \`-setup.exe\` or \`.msi\` for Windows, \`.apk\` for Android. Or use the web app at https://notes.marknotton.uk.
+          **Downloads:** \`.dmg\` for macOS (Apple silicon only), \`-setup.exe\` or \`.msi\` for Windows, \`.apk\` for Android. Or use the web app at https://notes.marknotton.uk.
 
           The apps aren't signed by Apple or Microsoft, so the first time you open them: on a Mac, right-click Notes and choose Open; on Windows, choose More info › Run anyway; on Android, allow installing from your browser. After that they update themselves."
           id=$(gh api -X POST "repos/${{ github.repository }}/releases" -f tag_name="$TAG" -f name="Notes $TAG" -f body="$body" -F draft=true --jq .id)
@@ -93,7 +93,7 @@ jobs:
       matrix:
         include:
           - platform: macos-latest
-            args: --target universal-apple-darwin
+            args: --target aarch64-apple-darwin
           - platform: windows-latest
             args: ""
     runs-on: ${{ matrix.platform }}
@@ -108,7 +108,7 @@ jobs:
       - run: corepack enable
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin' || '' }}
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
@@ -218,7 +218,7 @@ jobs:
         run: |
           # Every platform must have attached its files before this goes public
           names=$(gh release view "${{ needs.prepare.outputs.tag }}" --repo "${{ github.repository }}" --json assets --jq '.assets[].name')
-          for want in '_universal.dmg' '_x64-setup.exe' '.msi' '_android.apk' 'latest.json'; do
+          for want in '_aarch64.dmg' '_x64-setup.exe' '.msi' '_android.apk' 'latest.json'; do
             echo "$names" | grep -q -- "$want" || { echo "::error::The release is missing a file ending $want, so it stays a draft"; exit 1; }
           done
           gh release edit "${{ needs.prepare.outputs.tag }}" --repo "${{ github.repository }}" --draft=false --latest
