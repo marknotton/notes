@@ -445,8 +445,8 @@ html:has(.page) body { overflow: auto; }
   .scrim { position: fixed; inset: 0; z-index: 79; background: rgba(10, 9, 18, .35); }
   .topbar { padding: env(safe-area-inset-top) 8px 0; gap: 6px; }
   .brand, .brand__label, .topbar .hide-mobile { display: none; }
-  .app__main { padding: 10px 10px 140px; }
-  .fab { display: grid; place-items: center; position: fixed; z-index: 40; right: 18px; bottom: calc(76px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-lg); }
+  .app__main { padding: 10px 10px 100px; }
+  .fab { display: grid; place-items: center; position: fixed; z-index: 40; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-lg); }
   .fab svg { width: 22px; height: 22px; }
   .bottombar { display: flex; position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; padding: 6px 12px calc(6px + env(safe-area-inset-bottom)); gap: 4px; background: var(--glass); backdrop-filter: blur(14px); border-top: 1px solid var(--border); }
   .modal { border-radius: var(--radius-xl) var(--radius-xl) 0 0; align-self: end; max-height: calc(100dvh - 24px); padding-bottom: calc(22px + env(safe-area-inset-bottom)); }
