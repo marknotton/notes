@@ -754,7 +754,6 @@ html:has(.page) body { overflow: auto; }
 .pixelfield .input { width: 84px; }
 
 /* ── Framing a picture ── */
-.pics[data-fit="cover"]   transform: translate(-50%, -50%) translate(calc(var(--fx) * 1%), calc(var(--fy) * 1%)) rotate(var(--fr)) scale(var(--fz)); }
 .lightbox__frame { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); color: #fff; background: rgba(255, 255, 255, .14) !important; border-color: transparent !important; }
 .framer__stage { position: relative; touch-action: none; cursor: grab; user-select: none; }
 .framer__stage:active { cursor: grabbing; }
