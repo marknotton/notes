@@ -655,7 +655,9 @@ html:has(.page) body { overflow: auto; }
 .pics--card.pics--3 .pic:first-child { grid-column: span 2; }
 .pic { position: relative; margin: 0; overflow: hidden; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 6%, transparent); min-height: 60px; width: 100%; cursor: zoom-in; }
 .pics--card .pic { border-radius: 0; cursor: inherit; }
-.pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+/* A picture is sized from its own shape and its window's (see pictureVars), then moved, zoomed and turned */
+.pic img, .framer__layer img { position: absolute; left: 50%; top: 50%; display: block; max-width: none; width: calc(var(--iw, 100) * 1%); height: calc(var(--ih, 100) * 1%); object-fit: cover;
+  transform: translate(-50%, -50%) translate(calc(var(--fx, 0) * 1%), calc(var(--fy, 0) * 1%)) rotate(var(--fr, 0deg)) scale(var(--fz, 1)); }
 .pics[data-fit="contain"] .pic img { object-fit: contain; }
 /* The grid's cards are a fixed size, so pictures there leave room for the text */
 .board--grid .pics--card.pics--1 .pic { aspect-ratio: auto !important; max-height: none !important; height: 120px; }
@@ -666,7 +668,7 @@ html:has(.page) body { overflow: auto; }
 .pic:hover .pic__remove, .pic__remove:focus-visible { opacity: 1; }
 @media (hover: none) { .pic__remove { opacity: 1; } }
 .pic__more { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, #000 45%, transparent); color: #fff; font-weight: 700; font-size: var(--fs-lg); }
-.editor__pics { flex: none; max-height: 45%; overflow: auto; }
+.editor__pics { flex: none; max-height: 60%; overflow: auto; }
 .editor__pics .pics { gap: 2px; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
 .editor__pics .pics--1 { grid-template-columns: 1fr; }
 .editor__pics .pic { border-radius: 0; }
@@ -752,18 +754,13 @@ html:has(.page) body { overflow: auto; }
 .pixelfield .input { width: 84px; }
 
 /* ── Framing a picture ── */
-.pic--framed img { transform: translate(calc(var(--fx) * 1%), calc(var(--fy) * 1%)) rotate(var(--fr)) scale(var(--fz)); }
-/* Filling a frame: the picture is sized to cover it, so a move or turn can show what's beyond */
-.pics[data-fit="cover"] .pic--framed img { position: absolute; left: 50%; top: 50%; width: auto; height: auto; min-width: 100%; min-height: 100%; max-width: none; max-height: none; object-fit: fill;
-  transform: translate(-50%, -50%) translate(calc(var(--fx) * 1%), calc(var(--fy) * 1%)) rotate(var(--fr)) scale(var(--fz)); }
+.pics[data-fit="cover"]   transform: translate(-50%, -50%) translate(calc(var(--fx) * 1%), calc(var(--fy) * 1%)) rotate(var(--fr)) scale(var(--fz)); }
 .lightbox__frame { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); color: #fff; background: rgba(255, 255, 255, .14) !important; border-color: transparent !important; }
 .framer__stage { position: relative; touch-action: none; cursor: grab; user-select: none; }
 .framer__stage:active { cursor: grabbing; }
 .framer__layer { position: absolute; inset: 0; }
-.framer__layer img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .framer[data-fit="contain"] .framer__layer img { object-fit: contain; }
-.framer[data-fit="cover"] .pic--framed img { position: absolute; left: 50%; top: 50%; width: auto; height: auto; min-width: 100%; min-height: 100%; max-width: none; max-height: none; object-fit: fill; transform: translate(-50%, -50%) translate(calc(var(--fx) * 1%), calc(var(--fy) * 1%)) rotate(var(--fr)) scale(var(--fz)); }
-.framer__ghost { opacity: .32; }
+.framer[data-fit="cover"] .framer__ghost { opacity: .32; }
 .framer__ghost img { pointer-events: none; }
 .framer__lit { overflow: hidden; }
 .framer__edge { position: absolute; inset: 0; pointer-events: none; outline: 2px solid #fff; box-shadow: 0 0 0 100vmax rgba(8, 7, 14, .0); }
@@ -814,3 +811,5 @@ html:has(.page) body { overflow: auto; }
 .framer__tabs { width: 100%; }
 .framer__tabs button { flex: 1; justify-content: center; }
 .framer__fits button { color: var(--text); }
+.framer__check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.framer__panel h3 { white-space: nowrap; }

@@ -1,5 +1,6 @@
 import { createContext, useContext } from "react"
-import type { Note, PictureFit, PictureShape } from "../../shared/model"
+import type { CSSProperties } from "react"
+import type { Attachment, Note, PictureFit, PictureFrame, PictureShape } from "../../shared/model"
 
 // ── How pictures sit on a card ────────────────────────────────────────────────
 // Each card crops its pictures to a shape (16:9 unless told otherwise) and either
@@ -34,4 +35,20 @@ export function ShapeGlyph({ shape }: { shape: PictureShape }) {
   const r = SHAPES.find((s) => s.id === shape)?.ratio
   const w = r ? Math.min(22, 14 * r) : 22, h = r ? w / r : 14
   return <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden><rect x={(26 - w) / 2} y={(18 - h) / 2} width={w} height={h} rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray={r ? undefined : "3 2"} /></svg>
+}
+
+/**
+ * The CSS variables that place a picture inside its window. The picture is sized
+ * from its own shape and the window's (as a percentage of the window), so it
+ * looks identical on a card, in an open note and in the styling window; moving,
+ * zooming and turning are then applied on top. Without known dimensions it
+ * falls back to the browser's own cover/contain.
+ */
+export function pictureVars(att: Pick<Attachment, "width" | "height">, frame: PictureFrame | undefined, windowRatio: number, fit: PictureFit, match: boolean): CSSProperties {
+  let iw = 100, ih = 100
+  if (att.width && att.height && !match) {
+    const k = att.width / att.height / windowRatio
+    if (fit === "cover") { iw = Math.max(100, 100 * k); ih = Math.max(100, 100 / k) } else { iw = Math.min(100, 100 * k); ih = Math.min(100, 100 / k) }
+  }
+  return { "--iw": iw, "--ih": ih, "--fx": frame?.x ?? 0, "--fy": frame?.y ?? 0, "--fz": frame?.zoom ?? 1, "--fr": `${frame?.rotate ?? 0}deg` } as CSSProperties
 }

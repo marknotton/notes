@@ -1,8 +1,7 @@
 import { useRef, useState } from "react"
 import type { Attachment, Note, PictureFit, PictureFrame, PictureShape } from "../../shared/model"
 import { useAttachmentUrl } from "../lib/attachments"
-import { frameStyle } from "./AttachmentStrip"
-import { SHAPES, ShapeGlyph, pictureView, shapeRatio, usePictureDefaults } from "./pictureOptions"
+import { SHAPES, ShapeGlyph, pictureVars, pictureView, shapeRatio, usePictureDefaults } from "./pictureOptions"
 
 // ── Frame a picture for its card ──────────────────────────────────────────────
 // Left: the card's picture window. The bright part is what the card shows and
@@ -86,7 +85,7 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
   }
 
   const layer = (cls: string, ref?: React.Ref<HTMLImageElement>) => (
-    <div className={`framer__layer ${cls} pic--framed`} style={frameStyle(f)}>
+    <div className={`framer__layer ${cls}`} style={pictureVars(att, f, boxW / boxH, fit, match)}>
       {url && <img ref={ref} src={url} alt="" draggable={false} />}
     </div>
   )
@@ -105,25 +104,13 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
         </div>
 
         <aside className="framer__panel">
-          <div className="framer__title">
-            <h3>Style this picture</h3>
-            <button className="btn btn--sm btn--secondary" disabled={busy} onClick={() => pick.current?.click()}>{busy ? "Replacing…" : "Replace picture"}</button>
-            <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void replace(file) }} />
-          </div>
-
-          <section>
-            <h4>Where it applies</h4>
-            <div className="framer__fits">
-              <button aria-pressed={!split} onClick={() => { setSplit(false); setTab("card") }}><strong>Same everywhere</strong><span>One layout, on the card and when the note is open</span></button>
-              <button aria-pressed={split} onClick={() => setSplit(true)}><strong>Different when open</strong><span>Style the card and the open note separately</span></button>
+          <h3>Style this picture</h3>
+          {split && (
+            <div className="segmented framer__tabs" role="tablist">
+              <button role="tab" aria-pressed={tab === "card"} onClick={() => setTab("card")}>Card</button>
+              <button role="tab" aria-pressed={tab === "open"} onClick={() => setTab("open")}>Open note</button>
             </div>
-            {split && (
-              <div className="segmented framer__tabs" role="tablist">
-                <button role="tab" aria-pressed={tab === "card"} onClick={() => setTab("card")}>Card</button>
-                <button role="tab" aria-pressed={tab === "open"} onClick={() => setTab("open")}>Open note</button>
-              </div>
-            )}
-          </section>
+          )}
 
           <section>
             <h4>Shape {editingOpen && !open.shape && <span className="text-3">same as card</span>}</h4>
@@ -140,9 +127,9 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
 
           <section>
             <h4>Fit</h4>
-            <div className="framer__fits">
-              <button aria-pressed={fit === "cover"} onClick={() => choose({ fit: "cover" })}><strong>Fill</strong><span>Covers the window; the edges are cropped</span></button>
-              <button aria-pressed={fit === "contain"} onClick={() => choose({ fit: "contain" })}><strong>Whole picture</strong><span>Shows all of it, with space around</span></button>
+            <div className="segmented framer__tabs">
+              <button aria-pressed={fit === "cover"} onClick={() => choose({ fit: "cover" })} title="Covers the window; the edges are cropped">Fill</button>
+              <button aria-pressed={fit === "contain"} onClick={() => choose({ fit: "contain" })} title="Shows all of the picture, with space around it">Whole picture</button>
             </div>
           </section>
 
@@ -163,11 +150,18 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
             </div>
           </section>
 
+          <label className="framer__check">
+            <input type="checkbox" className="checkbox" checked={split} onChange={(e) => { setSplit(e.target.checked); setTab(e.target.checked ? "open" : "card") }} />
+            Style the open note separately
+          </label>
+
           <p className="text-3 framer__help">Saved on this note. The position is for this picture; shape and fit are for every picture on the note. Your defaults are in Settings › Cards and pictures.</p>
         </aside>
       </div>
 
       <div className="framer__acts">
+        <button className="btn btn--secondary" disabled={busy} onClick={() => pick.current?.click()}>{busy ? "Replacing…" : "Replace picture"}</button>
+        <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void replace(file) }} />
         <button className="btn btn--ghost" disabled={usingDefaults} onClick={() => { setCard({ shape: null, fit: null, frame: card.frame }); setOpen({ shape: null, fit: null, frame: card.frame }); setSplit(false); setTab("card") }}>Use my defaults</button>
         <span className="spacer" />
         <button className="btn btn--secondary" onClick={onCancel}>Cancel</button>

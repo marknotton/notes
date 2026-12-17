@@ -1,13 +1,9 @@
 import { useEffect, useState } from "react"
-import type { Attachment, Note, PictureFrame } from "../../shared/model"
+import type { Attachment, Note, PictureFit, PictureFrame, PictureShape } from "../../shared/model"
 import { IconChevronRight, IconImage, IconX } from "../icons"
 import { useAttachmentUrl } from "../lib/attachments"
 import { FrameEditor } from "./FrameEditor"
-import { pictureView, shapeRatio, usePictureDefaults } from "./pictureOptions"
-
-/** The CSS variables a framed picture reads. Undefined when the picture hasn't been framed */
-export const frameStyle = (f?: PictureFrame): React.CSSProperties | undefined =>
-  f ? ({ "--fx": f.x, "--fy": f.y, "--fz": f.zoom, "--fr": `${f.rotate}deg` } as React.CSSProperties) : undefined
+import { pictureVars, pictureView, shapeRatio, usePictureDefaults } from "./pictureOptions"
 
 /** Lets the viewer frame a picture and set this card's picture shape and fit */
 export interface Framing {
@@ -21,15 +17,13 @@ export interface Framing {
 // Cards show up to four at the top, edge to edge. The editor shows them all
 // with a remove button; clicking one opens it full size.
 
-function Picture({ att, view, shape, maxHeight, alone, onClick, children }: { att: Attachment, view: "card" | "open", shape: string, maxHeight: number, alone: boolean, onClick?: () => void, children?: React.ReactNode }) {
+function Picture({ att, view, shape, fit, maxHeight, onClick, children }: { att: Attachment, view: "card" | "open", shape: PictureShape, fit: PictureFit, maxHeight: number, onClick?: () => void, children?: React.ReactNode }) {
   const { url, failed } = useAttachmentUrl(att)
   const match = shape === "match"
-  const ratio = shapeRatio(shape as never, att)
+  const ratio = shapeRatio(shape, att)
   const frame = view === "open" ? att.frameOpen ?? att.frame : att.frame
-  // Open, a single picture keeps its shape but is never taller than 45% of the screen, so it stays the same shape as on the card
-  const width = view === "open" && alone ? `min(100%, ${(ratio * 45).toFixed(2)}vh)` : undefined
   return (
-    <figure className={`pic${frame ? " pic--framed" : ""}`} style={{ aspectRatio: String(ratio), maxHeight: match && view === "card" ? maxHeight : undefined, width, ...frameStyle(frame) }} onClick={onClick}>
+    <figure className="pic" style={{ aspectRatio: String(ratio), maxHeight: match && view === "card" ? maxHeight : undefined, ...pictureVars(att, frame, ratio, fit, match) }} onClick={onClick}>
       {url
         ? <img src={url} alt={att.name} loading="lazy" draggable={false} />
         : <span className="pic__placeholder" title={failed ? "Couldn't load this picture" : att.path ? "Loading…" : "Waiting to upload from another device"}><IconImage /></span>}
@@ -53,7 +47,7 @@ export function AttachmentStrip({ note, compact, onRemove, framing }: { note: No
     <>
       <div className={`pics pics--${Math.min(shown.length, 4)}${compact ? " pics--card" : ""}`} data-fit={fit}>
         {shown.map((a, i) => (
-          <Picture key={a.id} att={a} view={view} shape={shape} maxHeight={defaults.maxHeight} alone={shown.length === 1} onClick={compact ? undefined : () => setOpen(i)}>
+          <Picture key={a.id} att={a} view={view} shape={shape} fit={fit} maxHeight={defaults.maxHeight} onClick={compact ? undefined : () => setOpen(i)}>
             {onRemove && <button className="btn btn--icon btn--sm pic__remove" aria-label={`Remove ${a.name}`} title="Remove picture" onClick={(e) => { e.stopPropagation(); onRemove(a.id) }}><IconX /></button>}
             {compact && extra > 0 && i === shown.length - 1 && <span className="pic__more">+{extra}</span>}
           </Picture>
