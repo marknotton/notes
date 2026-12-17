@@ -1,5 +1,9 @@
 # History
 
+## v0.2.6 (2026-12-17)
+
+- Settings is now in the sidebar; pictures have a per-card shape (16:9 by default, or match the picture) and fit; new picture framing panel; Mac app is Apple silicon only
+
 ## v0.2.5 (2026-12-16)
 
 - Settings is now one page with a sidebar; frame pictures for cards (drag, zoom, rotate); picture height and shape options; layout button moved into Settings
