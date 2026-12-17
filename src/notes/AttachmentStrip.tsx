@@ -11,20 +11,25 @@ export const frameStyle = (f?: PictureFrame): React.CSSProperties | undefined =>
 
 /** Lets the viewer frame a picture and set this card's picture shape and fit */
 export interface Framing {
-  onFrame: (id: string, frame: PictureFrame | undefined) => void
-  onView: (p: Pick<Note, "pictureShape" | "pictureFit">) => void
+  onFrame: (id: string, frames: { frame?: PictureFrame, frameOpen?: PictureFrame }) => void
+  onView: (p: Pick<Note, "pictureShape" | "pictureFit" | "pictureShapeOpen" | "pictureFitOpen">) => void
+  /** Swaps a picture for another file, keeping its place in the note */
+  onReplace: (id: string, file: File) => Promise<void>
 }
 
 // ── Pictures on a note ────────────────────────────────────────────────────────
 // Cards show up to four at the top, edge to edge. The editor shows them all
 // with a remove button; clicking one opens it full size.
 
-function Picture({ att, shape, maxHeight, onClick, children }: { att: Attachment, shape: string, maxHeight: number, onClick?: () => void, children?: React.ReactNode }) {
+function Picture({ att, view, shape, maxHeight, alone, onClick, children }: { att: Attachment, view: "card" | "open", shape: string, maxHeight: number, alone: boolean, onClick?: () => void, children?: React.ReactNode }) {
   const { url, failed } = useAttachmentUrl(att)
   const match = shape === "match"
   const ratio = shapeRatio(shape as never, att)
+  const frame = view === "open" ? att.frameOpen ?? att.frame : att.frame
+  // Open, a single picture keeps its shape but is never taller than 45% of the screen, so it stays the same shape as on the card
+  const width = view === "open" && alone ? `min(100%, ${(ratio * 45).toFixed(2)}vh)` : undefined
   return (
-    <figure className={`pic${att.frame ? " pic--framed" : ""}`} style={{ aspectRatio: String(ratio), maxHeight: match ? maxHeight : undefined, ...frameStyle(att.frame) }} onClick={onClick}>
+    <figure className={`pic${frame ? " pic--framed" : ""}`} style={{ aspectRatio: String(ratio), maxHeight: match && view === "card" ? maxHeight : undefined, width, ...frameStyle(frame) }} onClick={onClick}>
       {url
         ? <img src={url} alt={att.name} loading="lazy" draggable={false} />
         : <span className="pic__placeholder" title={failed ? "Couldn't load this picture" : att.path ? "Loading…" : "Waiting to upload from another device"}><IconImage /></span>}
@@ -36,7 +41,10 @@ function Picture({ att, shape, maxHeight, onClick, children }: { att: Attachment
 export function AttachmentStrip({ note, compact, onRemove, framing }: { note: Note, compact?: boolean, onRemove?: (id: string) => void, framing?: Framing }) {
   const [open, setOpen] = useState<number | null>(null)
   const defaults = usePictureDefaults()
-  const { shape, fit } = pictureView(note, defaults)
+  const view = compact ? "card" : "open"
+  const card = pictureView(note, defaults)
+  // Open, a note follows its card unless it has been given a shape or fit of its own
+  const { shape, fit } = view === "open" ? { shape: note.pictureShapeOpen ?? card.shape, fit: note.pictureFitOpen ?? card.fit } : card
   const pics = note.attachments
   if (!pics.length) return null
   const shown = compact ? pics.slice(0, 4) : pics
@@ -45,7 +53,7 @@ export function AttachmentStrip({ note, compact, onRemove, framing }: { note: No
     <>
       <div className={`pics pics--${Math.min(shown.length, 4)}${compact ? " pics--card" : ""}`} data-fit={fit}>
         {shown.map((a, i) => (
-          <Picture key={a.id} att={a} shape={shape} maxHeight={defaults.maxHeight} onClick={compact ? undefined : () => setOpen(i)}>
+          <Picture key={a.id} att={a} view={view} shape={shape} maxHeight={defaults.maxHeight} alone={shown.length === 1} onClick={compact ? undefined : () => setOpen(i)}>
             {onRemove && <button className="btn btn--icon btn--sm pic__remove" aria-label={`Remove ${a.name}`} title="Remove picture" onClick={(e) => { e.stopPropagation(); onRemove(a.id) }}><IconX /></button>}
             {compact && extra > 0 && i === shown.length - 1 && <span className="pic__more">+{extra}</span>}
           </Picture>
@@ -75,7 +83,8 @@ export function Lightbox({ pics, start, onClose, framing, note }: { pics: Attach
     return (
       <div className="lightbox modal-backdrop">
         <FrameEditor key={pics[i].id} att={pics[i]} note={note} onView={framing.onView}
-          onCancel={() => setFramingNow(false)} onDone={(f, v) => { framing.onView(v); framing.onFrame(pics[i].id, f); setFramingNow(false) }} />
+          onCancel={() => setFramingNow(false)} onReplace={framing.onReplace}
+          onDone={(frames, v) => { framing.onView(v); framing.onFrame(pics[i].id, frames); setFramingNow(false) }} />
       </div>
     )
   }
@@ -83,7 +92,7 @@ export function Lightbox({ pics, start, onClose, framing, note }: { pics: Attach
     <div className="lightbox modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <LightboxImage key={pics[i].id} att={pics[i]} />
       <button className="btn btn--icon lightbox__close" aria-label="Close" onClick={onClose}><IconX /></button>
-      {framing && <button className="btn btn--secondary lightbox__frame" onClick={() => setFramingNow(true)}>Frame for card</button>}
+      {framing && <button className="btn btn--secondary lightbox__frame" onClick={() => setFramingNow(true)}>Style picture</button>}
       {pics.length > 1 && <>
         <button className="btn btn--icon lightbox__nav lightbox__nav--prev" aria-label="Previous picture" onClick={() => go(-1)}><IconChevronRight /></button>
         <button className="btn btn--icon lightbox__nav lightbox__nav--next" aria-label="Next picture" onClick={() => go(1)}><IconChevronRight /></button>

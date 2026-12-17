@@ -44,6 +44,8 @@ export interface Attachment {
   height?: number
   /** How the picture sits in its frame on a card, set by dragging in the viewer */
   frame?: PictureFrame
+  /** The same, for when the note is open. Missing means the same as on the card */
+  frameOpen?: PictureFrame
 }
 
 /** Pan as a percentage of the picture's own size, zoom as a multiple (1 = filling the frame), rotation in degrees */
@@ -82,6 +84,9 @@ export interface Note {
   /** This card's own picture shape and fit. Null (or missing, on older notes) means the default from Settings */
   pictureShape?: PictureShape | null
   pictureFit?: PictureFit | null
+  /** The shape and fit when the note is open. Null means the same as on the card */
+  pictureShapeOpen?: PictureShape | null
+  pictureFitOpen?: PictureFit | null
   labels: string[]
   pinned: boolean
   archived: boolean
@@ -152,7 +157,7 @@ export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now(
 
 /** Fields a writer is allowed to change through content edits */
 export const CONTENT_FIELDS = [
-  "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "labels",
+  "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "labels",
   "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher",
   "reminderAt", "attachments", "links", "conflictOf"
 ] as const

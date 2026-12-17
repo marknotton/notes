@@ -301,7 +301,12 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         {draft.attachments.length > 0 && (
           <div className="editor__pics">
             <AttachmentStrip note={draft} onRemove={(id: string) => set({ attachments: draft.attachments.filter((a) => a.id !== id) })}
-              framing={framing ? { onView: (v) => set(v), onFrame: (id, frame) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _old, ...rest } = a; return frame ? { ...rest, frame } : rest }) }) } : undefined} />
+              framing={framing ? { onView: (v) => set(v), onFrame: (id, frames) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _a, frameOpen: _b, ...rest } = a; return { ...rest, ...frames } }) }),
+                onReplace: async (id, file) => {
+                  const { added, skipped } = await addImages(store, note.id, [file])
+                  if (!added.length) { toast(skipped[0] ?? "Couldn't use that picture", { kind: "error" }); return }
+                  set({ attachments: draft.attachments.map((a) => (a.id === id ? added[0] : a)) })
+                } } : undefined} />
           </div>
         )}
 
