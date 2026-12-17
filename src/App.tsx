@@ -6,7 +6,7 @@ import { SettingsDialog } from "./components/SettingsDialog"
 import { Toasts } from "./components/Toasts"
 import { UpdateNotice } from "./components/Updates"
 import { useAppSettings } from "./hooks/useAppSettings"
-import { IconGear, Logo } from "./icons"
+import { Logo } from "./icons"
 import { listenForCommands, useCommands } from "./lib/commands"
 import { listenFor, listenForQuit, listenForShare, quitApp, sharedFiles, setUnsavedGuard, type SharePayload } from "./lib/platform"
 import { useAppearance } from "./lib/theme"
@@ -134,7 +134,6 @@ export default function App() {
           : <button className="btn btn--primary btn--sm" onClick={() => setShowSignIn(true)}>Sign in</button>)}
       </>
     ),
-    sidebarFooter: <button className="nav" title="Settings (⌘,)" onClick={() => setShowSettings("appearance")}><IconGear /><span className="nav__label">Settings</span></button>,
     groups: groups.map((g) => ({ id: g.id, name: g.name })),
     onManageGroups: user ? () => setShowGroups(true) : undefined,
     onShare: user ? (n: Note) => setSharing(n.id) : undefined,
@@ -173,7 +172,7 @@ export default function App() {
       <Board key={store.scope} store={store} settings={settings} update={update} dialogs={dialogs} onDirty={setDirty} hooks={hooks}
         openRequest={openRequest} clearOpenRequest={() => setOpenRequest(null)} />
 
-      {showSettings && <SettingsDialog settings={settings} update={update} onClose={() => setShowSettings(false)} extraTabs={extraTabs} initialTab={showSettings} />}
+      {showSettings && <SettingsDialog settings={settings} update={update} onClose={() => setShowSettings(false)} extraTabs={extraTabs} initialTab={showSettings} onAbout={() => { setShowSettings(false); setShowAbout(true) }} />}
       {showSignIn && <SignInDialog onClose={() => setShowSignIn(false)} />}
       {showGroups && user && <GroupsDialog user={user} groups={groups} outgoing={outgoing} dialogs={dialogs} onClose={() => setShowGroups(false)} />}
       {sharing && user && <ShareDialog user={user} store={store} noteId={sharing} groups={groups} outgoing={outgoing} dialogs={dialogs}

@@ -1,3 +1,4 @@
+import { APP_VERSION } from "../lib/about"
 import { useEffect, useState, type ReactNode } from "react"
 import { IconGrid, IconMasonry, IconMoon, IconRows, IconSun, IconX, IconDevice } from "../icons"
 import { GRADIENTS, PATTERNS, backgroundCss } from "../lib/backgrounds"
@@ -18,6 +19,7 @@ interface Props {
   onClose: () => void
   extraTabs?: SettingsTab[]
   initialTab?: string
+  onAbout?: () => void
 }
 
 const PRESETS: { id: ThemePreset, label: string, swatch: string }[] = [
@@ -30,7 +32,7 @@ const PRESETS: { id: ThemePreset, label: string, swatch: string }[] = [
 
 const ACCENTS = ["#5b4bdb", "#2f6fea", "#0f9d9a", "#2f8a5b", "#d48a0b", "#e0573a", "#d6336c", "#8e44ad"]
 
-export function SettingsDialog({ settings: s, update, onClose, extraTabs = [], initialTab }: Props) {
+export function SettingsDialog({ settings: s, update, onClose, extraTabs = [], initialTab, onAbout }: Props) {
   const tabs: SettingsTab[] = [
     { id: "appearance", label: "Appearance", render: () => <Look s={s} update={update} /> },
     { id: "cards", label: "Cards and pictures", render: () => <Cards s={s} update={update} /> },
@@ -49,6 +51,7 @@ export function SettingsDialog({ settings: s, update, onClose, extraTabs = [], i
           {tabs.map((t) => (
             <button key={t.id} className="prefs__link" aria-current={t.id === current.id ? "page" : undefined} onClick={() => setTab(t.id)}>{t.label}</button>
           ))}
+        <span className="prefs__version">Version {APP_VERSION}{onAbout && <> · <button className="linkbtn" onClick={onAbout}>About and updates</button></>}</span>
         </nav>
         <div className="prefs__page">
           <div className="prefs__head">

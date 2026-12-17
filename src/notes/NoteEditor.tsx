@@ -54,6 +54,9 @@ interface Props {
   groupNames: (ids: string[]) => string[]
 }
 
+/** Set while we step back ourselves, so that popstate isn't read as the user pressing Back */
+let skipPop = false
+
 export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, groupNames }: Props) {
   const [original, setOriginal] = useState(note)
   const [draft, setDraft] = useState(note)
@@ -173,6 +176,30 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
     }
     onClose()
   }, [dirty, autosave, save, dialogs, onClose])
+
+  // The browser's Back (or a swipe back on a phone) closes the note instead of leaving the app
+  const closeRef = useRef(close); closeRef.current = close
+  useEffect(() => {
+    let mounted = true
+    const enter = () => history.pushState({ noteOpen: true }, "")
+    const first = setTimeout(enter) // after React's development double-mount has settled
+    const onPop = () => {
+      if (skipPop) { skipPop = false; return }
+      void closeRef.current().then(() => { if (mounted) enter() }) // still open (the unsaved-changes prompt was cancelled)
+    }
+    window.addEventListener("popstate", onPop)
+    return () => {
+      mounted = false
+      clearTimeout(first)
+      window.removeEventListener("popstate", onPop)
+      // Closed by a button: drop the entry we added (not when Back already did)
+      if (history.state?.noteOpen) {
+        skipPop = true
+        window.addEventListener("popstate", () => setTimeout(() => { skipPop = false }), { once: true })
+        history.back()
+      }
+    }
+  }, [])
 
   // Locking (by hand, idle or in the background) saves an open sensitive note and closes it
   const sensitive = draft.sensitivity !== "none" || original.sensitivity !== "none"

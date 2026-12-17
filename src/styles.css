@@ -444,7 +444,7 @@ html:has(.page) body { overflow: auto; }
   .sidebar.is-collapsed .nav__label, .sidebar.is-collapsed .nav__count, .sidebar.is-collapsed .sidebar__heading, .sidebar.is-collapsed .sidebar__more { display: revert; }
   .scrim { position: fixed; inset: 0; z-index: 79; background: rgba(10, 9, 18, .35); }
   .topbar { padding: env(safe-area-inset-top) 8px 0; gap: 6px; }
-  .brand__label, .topbar .hide-mobile { display: none; }
+  .brand, .brand__label, .topbar .hide-mobile { display: none; }
   .app__main { padding: 10px 10px 140px; }
   .fab { display: grid; place-items: center; position: fixed; z-index: 40; right: 18px; bottom: calc(76px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-lg); }
   .fab svg { width: 22px; height: 22px; }
@@ -747,6 +747,7 @@ html:has(.page) body { overflow: auto; }
 @media (max-width: 640px) {
   .prefs { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); height: min(640px, calc(100dvh - 24px)); }
   .prefs__nav { flex-direction: row; overflow-x: auto; overflow-y: hidden; padding: 10px; border-right: 0; border-bottom: 1px solid var(--border); }
+  .prefs__version { margin: 0 0 0 auto; white-space: nowrap; }
   .prefs__title { display: none; }
   .prefs__link { white-space: nowrap; }
 }
@@ -835,3 +836,13 @@ html:has(.page) body { overflow: auto; }
   .noteimg-box, .noteimg-wrap--preview .noteimg { width: 100% !important; }
   .noteimg-grip { display: none; }
 }
+.prefs__version { margin-top: auto; padding: 8px 10px; font-size: var(--fs-sm); color: var(--text-3); }
+.sync-wrap { position: relative; display: inline-flex; }
+.sync__pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 90; width: 260px; display: grid; gap: 8px; padding: 14px; border-radius: var(--radius-lg, 12px); background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-lg); font-size: var(--fs-sm); }
+.sync__pop p { margin: 0; color: var(--text-2); }
+.sync__pop dl { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin: 0; }
+.sync__pop dt { color: var(--text-3); } .sync__pop dd { margin: 0; text-align: right; }
+.sync__pop .sync__err { color: var(--danger, #d64545); }
+.sync__pop .btn { justify-self: start; }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); text-decoration: underline; cursor: pointer; }
+@media (max-width: 640px) { .sync__pop { position: fixed; top: 56px; left: 12px; right: 12px; width: auto; } }
