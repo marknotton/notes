@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react"
 import { IconGrid, IconMasonry, IconMoon, IconRows, IconSun, IconX, IconDevice } from "../icons"
 import { GRADIENTS, PATTERNS, backgroundCss } from "../lib/backgrounds"
 import { DEFAULT_SETTINGS, type AppSettings, type ThemePreset } from "../lib/settings"
+import { SHAPES, ShapeGlyph } from "../notes/pictureOptions"
 import { Modal } from "./Dialogs"
 import { HexColour } from "./HexColour"
 
@@ -193,23 +194,24 @@ export function PixelField({ value, onCommit }: { value: number, onCommit: (n: n
   )
 }
 
-/** The picture options, shared by Settings and the menu on a card's picture */
+/** The default picture options. Each card can override them from its own picture menu or the framing window */
 export function PictureRows({ s, update }: { s: AppSettings, update: (p: Partial<AppSettings>) => void }) {
   return (
     <>
-      <Row label="Picture shape" hint="Fill crops to the frame; whole picture shows all of it">
+      <Row label="Picture shape" hint="What cards crop pictures to. Match picture skips the crop: full width, height automatic">
+        <div className="shapepick">
+          {SHAPES.map((x) => (
+            <button key={x.id} aria-pressed={s.pictureShape === x.id} onClick={() => update({ pictureShape: x.id })}><ShapeGlyph shape={x.id} /><span>{x.label}</span></button>
+          ))}
+        </div>
+      </Row>
+      <Row label="Picture fit" hint="Fill covers the shape and crops the edges; whole picture shows all of it">
         <div className="segmented">
           <button aria-pressed={s.pictureFit === "cover"} onClick={() => update({ pictureFit: "cover" })}>Fill</button>
           <button aria-pressed={s.pictureFit === "contain"} onClick={() => update({ pictureFit: "contain" })}>Whole picture</button>
         </div>
       </Row>
-      <Row label="Picture height" hint="Fixed: every picture the same height. Natural: each keeps its own shape, up to the maximum">
-        <div className="segmented">
-          <button aria-pressed={s.pictureHeight === "fixed"} onClick={() => update({ pictureHeight: "fixed" })}>Fixed</button>
-          <button aria-pressed={s.pictureHeight === "natural"} onClick={() => update({ pictureHeight: "natural" })}>Natural</button>
-        </div>
-      </Row>
-      <Row label={s.pictureHeight === "fixed" ? "Height" : "Maximum height"} hint="In pixels, 60 to 600">
+      <Row label="Tallest picture" hint="The most height a matched picture can take, in pixels (60 to 600)">
         <PixelField value={s.pictureMaxHeight} onCommit={(n) => update({ pictureMaxHeight: n })} />
       </Row>
     </>

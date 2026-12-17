@@ -1,3 +1,4 @@
+import type { PictureShape } from "../../shared/model"
 // ── Device settings ───────────────────────────────────────────────────────────
 // Appearance and behaviour for this device. Not synced: a phone and a desktop
 // often want different densities. Anything account-wide lives in Firestore.
@@ -25,9 +26,9 @@ export interface AppSettings {
   showCardMeta: boolean
   /** Pictures fill their space (cover, cropped) or show whole (contain) */
   pictureFit: "cover" | "contain"
-  /** Fixed gives every picture the same height; natural follows each picture's shape */
-  pictureHeight: "fixed" | "natural"
-  /** Pixels: the height of a card's picture when fixed, or the most it can grow to when natural */
+  /** What cards crop pictures to. "match" follows each picture's own shape, so the width is the card's and the height is automatic */
+  pictureShape: PictureShape
+  /** Pixels: the tallest a picture can be when matching its own shape */
   pictureMaxHeight: number
   /** App background: none, a pattern id or a data/https URL */
   wallpaper: string | null
@@ -51,8 +52,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontScale: 1,
   showCardMeta: true,
   pictureFit: "cover",
-  pictureHeight: "fixed",
-  pictureMaxHeight: 220,
+  pictureShape: "16:9",
+  pictureMaxHeight: 420,
   wallpaper: null,
   groupBy: "none",
   sidebarOpen: true,
@@ -62,6 +63,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 
 const pick = <T extends string>(v: unknown, allowed: readonly T[], fallback: T): T =>
   typeof v === "string" && (allowed as readonly string[]).includes(v) ? (v as T) : fallback
+const PICTURE_SHAPES = ["16:9", "4:3", "3:2", "1:1", "21:9", "match"] as const
 const num = (v: unknown, min: number, max: number, fallback: number) =>
   typeof v === "number" && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback
 const bool = (v: unknown, fallback: boolean) => (typeof v === "boolean" ? v : fallback)
@@ -82,8 +84,10 @@ export function sanitiseSettings(raw: unknown): AppSettings {
     fontScale: num(r.fontScale, 0.85, 1.3, d.fontScale),
     showCardMeta: bool(r.showCardMeta, d.showCardMeta),
     pictureFit: pick(r.pictureFit, ["cover", "contain"] as const, d.pictureFit),
-    pictureHeight: pick(r.pictureHeight, ["fixed", "natural"] as const, d.pictureHeight),
-    pictureMaxHeight: typeof r.pictureMaxHeight === "number" && Number.isFinite(r.pictureMaxHeight) ? Math.round(Math.min(600, Math.max(60, r.pictureMaxHeight))) : d.pictureMaxHeight,
+    // Older settings had "natural" height, which is what "match" is now
+    pictureShape: pick(r.pictureShape ?? (r.pictureHeight === "natural" ? "match" : undefined), PICTURE_SHAPES, d.pictureShape),
+    // 220 was the old fixed height, saved as a default by earlier versions, so it isn't a real choice
+    pictureMaxHeight: typeof r.pictureMaxHeight === "number" && Number.isFinite(r.pictureMaxHeight) && !(r.pictureMaxHeight === 220 && r.pictureShape === undefined) ? Math.round(Math.min(600, Math.max(60, r.pictureMaxHeight))) : d.pictureMaxHeight,
     wallpaper: typeof r.wallpaper === "string" && r.wallpaper.length < 1_500_000 ? r.wallpaper : null,
     groupBy: pick(r.groupBy, ["none", "label", "colour", "date", "group"] as const, d.groupBy),
     sidebarOpen: bool(r.sidebarOpen, d.sidebarOpen),

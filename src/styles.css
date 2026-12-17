@@ -653,17 +653,14 @@ html:has(.page) body { overflow: auto; }
 .pics--card { margin: calc(-1 * (var(--pad) + 2px)) calc(-1 * var(--pad)) 2px; gap: 2px; grid-template-columns: 1fr 1fr; }
 .pics--card.pics--1 { grid-template-columns: 1fr; }
 .pics--card.pics--3 .pic:first-child { grid-column: span 2; }
-.pic { position: relative; margin: 0; overflow: hidden; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 6%, transparent); min-height: 80px; max-height: 420px; cursor: zoom-in; }
-.pics--card .pic { border-radius: 0; max-height: var(--pic-h, 220px); cursor: inherit; }
-.pics--card.pics--2 .pic, .pics--card.pics--3 .pic:not(:first-child), .pics--card.pics--4 .pic { aspect-ratio: 1 !important; }
-.pic img { display: block; width: 100%; height: 100%; object-fit: var(--pic-fit, cover); object-position: center; }
-/* Fixed height is the default; "natural" in Settings uses each picture's own shape instead */
-[data-pic-height="fixed"] .pics--card.pics--1 .pic { height: var(--pic-h, 220px); aspect-ratio: auto !important; }
+.pic { position: relative; margin: 0; overflow: hidden; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 6%, transparent); min-height: 60px; width: 100%; cursor: zoom-in; }
+.pics--card .pic { border-radius: 0; cursor: inherit; }
+.pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.pics[data-fit="contain"] .pic img { object-fit: contain; }
 /* The grid's cards are a fixed size, so pictures there leave room for the text */
-[data-pic-height="fixed"] .board--grid .pics--card .pic { height: min(var(--pic-h, 220px), 120px); aspect-ratio: auto !important; }
-.board--grid .pics--card .pic { max-height: 120px; }
-[data-pic-height="fixed"] .editor__pics .pic { height: 180px; aspect-ratio: auto !important; }
-[data-pic-height="fixed"] .editor__pics .pics--1 .pic { height: 300px; }
+.board--grid .pics--card.pics--1 .pic { aspect-ratio: auto !important; max-height: none !important; height: 120px; }
+.editor__pics .pics--1 .pic { max-height: 320px; }
+.pics--card.pics--2 .pic, .pics--card.pics--3 .pic:not(:first-child), .pics--card.pics--4 .pic { aspect-ratio: 1 !important; }
 .pic__placeholder { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-3); }
 .pic__remove { position: absolute; top: 6px; right: 6px; background: color-mix(in srgb, #000 55%, transparent); color: #fff; opacity: 0; transition: opacity .15s; }
 .pic:hover .pic__remove, .pic__remove:focus-visible { opacity: 1; }
@@ -757,14 +754,15 @@ html:has(.page) body { overflow: auto; }
 /* ── Framing a picture ── */
 .pic--framed img { transform: translate(calc(var(--fx) * 1%), calc(var(--fy) * 1%)) rotate(var(--fr)) scale(var(--fz)); }
 /* Filling a frame: the picture is sized to cover it, so a move or turn can show what's beyond */
-[data-pic-fit="cover"] .pic--framed img { position: absolute; left: 50%; top: 50%; width: auto; height: auto; min-width: 100%; min-height: 100%; max-width: none; max-height: none; object-fit: fill;
+.pics[data-fit="cover"] .pic--framed img { position: absolute; left: 50%; top: 50%; width: auto; height: auto; min-width: 100%; min-height: 100%; max-width: none; max-height: none; object-fit: fill;
   transform: translate(-50%, -50%) translate(calc(var(--fx) * 1%), calc(var(--fy) * 1%)) rotate(var(--fr)) scale(var(--fz)); }
 .lightbox__frame { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); color: #fff; background: rgba(255, 255, 255, .14) !important; border-color: transparent !important; }
-.framer { display: grid; gap: 14px; justify-items: center; width: min(700px, 94vw); max-height: 96dvh; overflow: clip; padding: 18px; color: #fff; }
-.framer__stage { position: relative; touch-action: none; cursor: grab; user-select: none; margin: 40px 0 6px; }
+.framer__stage { position: relative; touch-action: none; cursor: grab; user-select: none; }
 .framer__stage:active { cursor: grabbing; }
 .framer__layer { position: absolute; inset: 0; }
-.framer__layer img { display: block; width: 100%; height: 100%; object-fit: var(--pic-fit, cover); }
+.framer__layer img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.framer[data-fit="contain"] .framer__layer img { object-fit: contain; }
+.framer[data-fit="cover"] .pic--framed img { position: absolute; left: 50%; top: 50%; width: auto; height: auto; min-width: 100%; min-height: 100%; max-width: none; max-height: none; object-fit: fill; transform: translate(-50%, -50%) translate(calc(var(--fx) * 1%), calc(var(--fy) * 1%)) rotate(var(--fr)) scale(var(--fz)); }
 .framer__ghost { opacity: .32; }
 .framer__ghost img { pointer-events: none; }
 .framer__lit { overflow: hidden; }
@@ -775,12 +773,40 @@ html:has(.page) body { overflow: auto; }
 .framer__edge i:nth-child(3) { top: 33.33%; left: 0; right: 0; height: 1px; }
 .framer__edge i:nth-child(4) { top: 66.66%; left: 0; right: 0; height: 1px; }
 .framer__cross { position: absolute; left: 50%; top: 50%; width: 14px; height: 14px; margin: -7px; background: linear-gradient(#fff, #fff) center / 100% 1px no-repeat, linear-gradient(#fff, #fff) center / 1px 100% no-repeat; opacity: .8; }
-.framer__hint { margin: 0; font-size: var(--fs-sm); color: rgba(255, 255, 255, .75); text-align: center; }
-.framer__controls { display: grid; gap: 10px; width: 100%; max-width: 520px; }
-.framer__controls label { display: grid; grid-template-columns: 64px 1fr 48px; align-items: center; gap: 10px; font-size: var(--fs-sm); }
-.framer__crop { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: var(--fs-sm); }
-.framer__crop .pixelfield { color: rgba(255, 255, 255, .7); }
-.framer__note { margin: 0; color: rgba(255, 255, 255, .6) !important; }
-.framer__acts { display: flex; align-items: center; gap: 8px; width: 100%; max-width: 520px; }
+
+.framer { display: grid; gap: 0; width: min(920px, 96vw); max-height: 96dvh; overflow: clip; color: #fff; background: #14121f; border-radius: var(--radius-xl); box-shadow: var(--shadow-lg);
+  --surface: #1d1b2b; --surface-2: #2a2740; --text: #fff; --text-2: rgba(255, 255, 255, .78); --text-3: rgba(255, 255, 255, .55); --border: rgba(255, 255, 255, .16); --border-input: rgba(255, 255, 255, .28); color-scheme: dark; }
+.framer__main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; min-height: 0; }
+.framer__canvas { display: grid; place-content: center; justify-items: center; gap: 14px; padding: 28px; min-height: 360px; background: repeating-conic-gradient(#1a1828 0 25%, #171524 0 50%) 0 0 / 22px 22px; }
+.framer__hint { margin: 0; font-size: var(--fs-sm); color: rgba(255, 255, 255, .7); text-align: center; }
+.framer__panel { display: grid; align-content: start; gap: 16px; padding: 18px; border-left: 1px solid var(--border); overflow-y: auto; max-height: calc(96dvh - 70px); }
+.framer__panel h3 { margin: 0; font-size: var(--fs-lg); }
+.framer__panel h4 { margin: 0 0 8px; font-size: var(--fs-sm); font-weight: 650; }
+.framer__panel h4 .text-3 { font-weight: 400; margin-left: 4px; }
+.framer__panel section { display: grid; gap: 8px; }
+.framer__help { margin: 0; font-size: var(--fs-xs); }
+.framer__shapes, .shapepick { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.framer__shape, .shapepick button { display: grid; justify-items: center; gap: 2px; padding: 8px 4px 6px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text-2); font-size: var(--fs-xs); }
+.framer__shape:hover, .shapepick button:hover { border-color: var(--border-input); color: var(--text); }
+.framer__shape[aria-pressed="true"], .shapepick button[aria-pressed="true"] { border-color: var(--accent); color: var(--text); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); }
+.framer__fits { display: grid; gap: 6px; }
+.framer__fits button { display: grid; gap: 2px; text-align: left; padding: 9px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface-2); color: var(--text); }
+.framer__fits button span { font-size: var(--fs-xs); color: var(--text-3); }
+.framer__fits button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); }
+.framer__slider { display: grid; grid-template-columns: 52px 1fr 42px; align-items: center; gap: 8px; font-size: var(--fs-sm); }
+.framer__quick { display: flex; flex-wrap: wrap; gap: 6px; }
+.framer__acts { display: flex; align-items: center; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--border); }
 .framer .btn--ghost, .framer .btn--secondary { color: #fff; }
-.framer { background: #14121f; border-radius: var(--radius-xl); --surface: #1d1b2b; --surface-2: #2a2740; --text: #fff; --text-2: rgba(255, 255, 255, .78); --text-3: rgba(255, 255, 255, .55); --border: rgba(255, 255, 255, .18); --border-input: rgba(255, 255, 255, .28); color-scheme: dark; }
+.shapepick { grid-template-columns: repeat(6, auto); gap: 4px; }
+.shapepick--menu, .picmenu .shapepick { grid-template-columns: repeat(3, 1fr); width: 260px; margin: 0 8px 8px; }
+.shapepick button { padding: 6px 8px 4px; background: var(--surface-2); }
+.picmenu .segmented { margin: 0 8px 8px; }
+@media (max-width: 760px) {
+  .framer__main { grid-template-columns: 1fr; overflow-y: auto; max-height: calc(96dvh - 70px); }
+  .framer__canvas { padding: 16px; min-height: 0; }
+  .framer__panel { border-left: 0; border-top: 1px solid var(--border); max-height: none; }
+  .shapepick { grid-template-columns: repeat(3, auto); }
+}
+.framer__canvas { position: relative; overflow: hidden; }
+.framer__canvas > * { position: relative; z-index: 1; }
+.framer__panel { position: relative; z-index: 2; background: #14121f; }

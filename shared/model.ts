@@ -47,6 +47,10 @@ export interface Attachment {
 }
 
 /** Pan as a percentage of the picture's own size, zoom as a multiple (1 = filling the frame), rotation in degrees */
+/** The shape a card crops its pictures to ("match" follows each picture's own shape) */
+export type PictureShape = "16:9" | "4:3" | "3:2" | "1:1" | "21:9" | "match"
+export type PictureFit = "cover" | "contain"
+
 export interface PictureFrame { x: number, y: number, zoom: number, rotate: number }
 
 export interface LinkPreview {
@@ -75,6 +79,9 @@ export interface Note {
   colour: string
   /** Pattern id, gradient id or image URL */
   background: string | null
+  /** This card's own picture shape and fit. Null (or missing, on older notes) means the default from Settings */
+  pictureShape?: PictureShape | null
+  pictureFit?: PictureFit | null
   labels: string[]
   pinned: boolean
   archived: boolean
@@ -145,7 +152,7 @@ export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now(
 
 /** Fields a writer is allowed to change through content edits */
 export const CONTENT_FIELDS = [
-  "type", "title", "body", "bodyText", "items", "colour", "background", "labels",
+  "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "labels",
   "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher",
   "reminderAt", "attachments", "links", "conflictOf"
 ] as const

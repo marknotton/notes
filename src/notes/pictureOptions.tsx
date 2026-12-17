@@ -1,0 +1,37 @@
+import { createContext, useContext } from "react"
+import type { Note, PictureFit, PictureShape } from "../../shared/model"
+
+// ── How pictures sit on a card ────────────────────────────────────────────────
+// Each card crops its pictures to a shape (16:9 unless told otherwise) and either
+// fills that shape or shows the whole picture inside it. "Match" skips the crop:
+// the picture is as wide as the card and as tall as it needs to be.
+
+export const SHAPES: { id: PictureShape, label: string, ratio: number | null }[] = [
+  { id: "16:9", label: "16:9", ratio: 16 / 9 },
+  { id: "4:3", label: "4:3", ratio: 4 / 3 },
+  { id: "3:2", label: "3:2", ratio: 3 / 2 },
+  { id: "1:1", label: "Square", ratio: 1 },
+  { id: "21:9", label: "21:9", ratio: 21 / 9 },
+  { id: "match", label: "Match picture", ratio: null }
+]
+
+export interface PictureDefaults { shape: PictureShape, fit: PictureFit, maxHeight: number, cardWidth: number }
+export const PictureDefaultsContext = createContext<PictureDefaults>({ shape: "16:9", fit: "cover", maxHeight: 420, cardWidth: 260 })
+export const usePictureDefaults = () => useContext(PictureDefaultsContext)
+
+/** What a note's pictures use: its own choice, else the default */
+export function pictureView(n: Pick<Note, "pictureShape" | "pictureFit">, d: PictureDefaults): { shape: PictureShape, fit: PictureFit } {
+  return { shape: n.pictureShape ?? d.shape, fit: n.pictureFit ?? d.fit }
+}
+
+/** width ÷ height for a shape, using the picture's own size for "match" */
+export function shapeRatio(shape: PictureShape, own: { width?: number, height?: number }): number {
+  return SHAPES.find((s) => s.id === shape)?.ratio ?? (own.width && own.height ? own.width / own.height : 16 / 9)
+}
+
+/** A small outline of a shape, for the buttons that pick one */
+export function ShapeGlyph({ shape }: { shape: PictureShape }) {
+  const r = SHAPES.find((s) => s.id === shape)?.ratio
+  const w = r ? Math.min(22, 14 * r) : 22, h = r ? w / r : 14
+  return <svg width="26" height="18" viewBox="0 0 26 18" aria-hidden><rect x={(26 - w) / 2} y={(18 - h) / 2} width={w} height={h} rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray={r ? undefined : "3 2"} /></svg>
+}

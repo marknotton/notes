@@ -10,7 +10,8 @@ import { Popover, usePopover } from "../components/Popover"
 import { toast } from "../components/Toasts"
 import type { useDialogs } from "../components/Dialogs"
 import { ColourPicker } from "./pickers"
-import { PixelField } from "../components/SettingsDialog"
+import { PictureDefaultsContext, type PictureDefaults } from "./pictureOptions"
+import { PictureMenu } from "./PictureMenu"
 import { NoteCard, type CardActions } from "./NoteCard"
 import { NoteEditor } from "./NoteEditor"
 import { NoteGrid } from "./NoteGrid"
@@ -74,6 +75,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const searchRef = useRef<HTMLInputElement>(null)
   const colourPop = usePopover()
   const picPop = usePopover()
+  const [picFor, setPicFor] = useState<Note | null>(null)
   const [colourFor, setColourFor] = useState<Note[] | null>(null)
   const filterPop = usePopover()
 
@@ -125,7 +127,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       if (await dialogs.confirm({ title: "Delete this note for good?", body: "It will be removed from all your devices. This can't be undone.", confirmLabel: "Delete", danger: true })) void store.purge(n.id)
     },
     colour: (n, anchor) => { setColourFor([n]); colourPop.open(anchor) },
-    pictures: (anchor) => picPop.open(anchor),
+    pictures: (n, anchor) => { setPicFor(n); picPop.open(anchor) },
     copy: (n) => void copyText(noteToClipboard(n)).then(() => toast("Copied"), () => toast("Couldn't copy. Try again", { kind: "error" })),
     toggleItem: (n, itemId) => n.sensitivity === "encrypted" ? void openNote(n) : void store.update(n.id, (cur) => ({ items: cur.items.map((i) => (i.id === itemId ? { ...i, done: !i.done } : i)) })),
     select: (n) => setSelected((s) => { const x = new Set(s); if (x.has(n.id)) x.delete(n.id); else x.add(n.id); return x })
@@ -164,10 +166,13 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   }, [editing, selected, startNew])
 
   const viewTitle = view.kind === "notes" ? null : view.kind === "label" ? view.label : view.kind === "group" ? groupName(view.groupId) : { reminders: "Reminders", archive: "Archive", trash: "Bin", shared: "Shared with others" }[view.kind]
+  const pictureDefaults: PictureDefaults = useMemo(() => ({ shape: settings.pictureShape, fit: settings.pictureFit, maxHeight: settings.pictureMaxHeight, cardWidth: settings.cardWidth }),
+    [settings.pictureShape, settings.pictureFit, settings.pictureMaxHeight, settings.cardWidth])
   const filtering = filters.colour || filters.type || filters.hasAttachments || filters.hasLinks
 
   return (
     <AttachmentStore.Provider value={store}>
+    <PictureDefaultsContext.Provider value={pictureDefaults}>
       <header className="topbar">
         <div className="topbar__left">
           <button className="btn btn--icon" aria-label="Menu" title="Show or hide the sidebar" onClick={() => (matchMedia("(max-width: 760px)").matches ? setMobileNav(true) : update({ sidebarOpen: !settings.sidebarOpen }))}><IconMenu /></button>
@@ -249,26 +254,12 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       {editing && (
         <NoteEditor key={editing.note.id} store={store} note={editing.note} isNew={editing.isNew} autosave={settings.autosave} labels={labels}
           dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={() => setEditing(null)} onDirty={onDirty} groupNames={groupNames}
-          onShare={hooks.onShare} pictures={{ settings, update }} onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
+          onShare={hooks.onShare} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
       )}
 
-      {picPop.anchor && (
-        <Popover anchor={picPop.anchor} onClose={picPop.close}>
-          <div className="menu__label">Pictures on cards</div>
-          <div className="menu__row"><span>Shape</span>
-            <div className="segmented">
-              <button aria-pressed={settings.pictureFit === "cover"} onClick={() => update({ pictureFit: "cover" })}>Fill</button>
-              <button aria-pressed={settings.pictureFit === "contain"} onClick={() => update({ pictureFit: "contain" })}>Whole picture</button>
-            </div>
-          </div>
-          <div className="menu__row"><span>Height</span>
-            <div className="segmented">
-              <button aria-pressed={settings.pictureHeight === "fixed"} onClick={() => update({ pictureHeight: "fixed" })}>Fixed</button>
-              <button aria-pressed={settings.pictureHeight === "natural"} onClick={() => update({ pictureHeight: "natural" })}>Natural</button>
-            </div>
-          </div>
-          <div className="menu__row"><span>{settings.pictureHeight === "fixed" ? "Height" : "Max height"}</span><PixelField value={settings.pictureMaxHeight} onCommit={(n) => update({ pictureMaxHeight: n })} /></div>
-          <p className="menu__hint text-3">Fill and a fixed height crop the picture to keep cards tidy. These apply to every card. Open a picture to position it within its frame.</p>
+      {picPop.anchor && picFor && (
+        <Popover anchor={picPop.anchor} onClose={() => { picPop.close(); setPicFor(null) }}>
+          <PictureMenu note={store.get(picFor.id) ?? picFor} defaults={pictureDefaults} onChange={(p) => void store.update(picFor.id, p)} />
         </Popover>
       )}
       {colourPop.anchor && colourFor && (
@@ -305,6 +296,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       )}
 
       {showLabels && <LabelsDialog store={store} labels={labels} onClose={() => setShowLabels(false)} />}
+    </PictureDefaultsContext.Provider>
     </AttachmentStore.Provider>
   )
 }

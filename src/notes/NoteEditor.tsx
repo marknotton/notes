@@ -10,7 +10,6 @@ import type { NoteStore } from "../lib/store/noteStore"
 import { uuid } from "../lib/store/noteStore"
 import { Popover, usePopover } from "../components/Popover"
 import { toast } from "../components/Toasts"
-import type { AppSettings } from "../lib/settings"
 import type { useDialogs } from "../components/Dialogs"
 import { Checklist } from "./Checklist"
 import { ColourPicker, LabelPicker, ReminderDialog } from "./pickers"
@@ -45,7 +44,8 @@ interface Props {
   extraTools?: (draft: Note, set: (p: Partial<Note>) => void) => ReactNode
   onShare?: (n: Note) => void
   /** The picture options, so a picture can be framed for its card */
-  pictures?: { settings: AppSettings, update: (p: Partial<AppSettings>) => void }
+  /** Lets pictures be framed (shown only where the picture options are available) */
+  framing?: boolean
   onSensitivity?: (n: Note, set: (p: Partial<Note>) => void) => void
   reveal?: (n: Note) => Note | null
   saveNote?: (original: Note | null, draft: Note) => Promise<{ note: Note, conflictCopy: Note | null }>
@@ -53,7 +53,7 @@ interface Props {
   groupNames: (ids: string[]) => string[]
 }
 
-export function NoteEditor({ pictures, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, groupNames }: Props) {
+export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, groupNames }: Props) {
   const [original, setOriginal] = useState(note)
   const [draft, setDraft] = useState(note)
   const [state, setState] = useState<SaveState>("idle")
@@ -301,7 +301,7 @@ export function NoteEditor({ pictures, store, note, isNew, autosave, labels, dia
         {draft.attachments.length > 0 && (
           <div className="editor__pics">
             <AttachmentStrip note={draft} onRemove={(id: string) => set({ attachments: draft.attachments.filter((a) => a.id !== id) })}
-              framing={pictures && { ...pictures, onFrame: (id, frame) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _old, ...rest } = a; return frame ? { ...rest, frame } : rest }) }) }} />
+              framing={framing ? { onView: (v) => set(v), onFrame: (id, frame) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _old, ...rest } = a; return frame ? { ...rest, frame } : rest }) }) } : undefined} />
           </div>
         )}
 

@@ -1,39 +1,43 @@
 import { useRef, useState } from "react"
-import type { Attachment, PictureFrame } from "../../shared/model"
-import { PixelField } from "../components/SettingsDialog"
+import type { Attachment, Note, PictureFit, PictureFrame, PictureShape } from "../../shared/model"
 import { useAttachmentUrl } from "../lib/attachments"
-import type { AppSettings } from "../lib/settings"
 import { frameStyle } from "./AttachmentStrip"
+import { SHAPES, ShapeGlyph, pictureView, shapeRatio, usePictureDefaults } from "./pictureOptions"
 
 // ── Frame a picture for its card ──────────────────────────────────────────────
-// The bright window is what the card shows; the dim picture around it is what
-// gets cropped away. Drag to move, scroll or use the slider to zoom, and turn it
-// to straighten. The window has the card's shape, so what you see is what you get.
+// Left: the card's picture window. The bright part is what the card shows and
+// the dim picture around it is what's cropped away. Drag to move, scroll to zoom.
+// Right: this card's shape and fit, and the position controls.
 
 const NONE: PictureFrame = { x: 0, y: 0, zoom: 1, rotate: 0 }
 const same = (a: PictureFrame, b: PictureFrame) => a.x === b.x && a.y === b.y && a.zoom === b.zoom && a.rotate === b.rotate
 
+export interface ViewChoice { pictureShape: PictureShape | null, pictureFit: PictureFit | null }
+
 interface Props {
   att: Attachment
-  settings: AppSettings
-  update: (p: Partial<AppSettings>) => void
-  onDone: (frame: PictureFrame | undefined) => void
+  note: Note
+  onDone: (frame: PictureFrame | undefined, view: ViewChoice) => void
+  onView: (v: ViewChoice) => void
   onCancel: () => void
 }
 
-export function FrameEditor({ att, settings: s, update, onDone, onCancel }: Props) {
+export function FrameEditor({ att, note, onDone, onCancel }: Props) {
+  const defaults = usePictureDefaults()
   const { url } = useAttachmentUrl(att)
   const [f, setF] = useState<PictureFrame>(att.frame ?? NONE)
+  const [shapeChoice, setShape] = useState<PictureShape | null>(note.pictureShape ?? null)
+  const [fitChoice, setFit] = useState<PictureFit | null>(note.pictureFit ?? null)
   const img = useRef<HTMLImageElement>(null)
   const drag = useRef<{ x: number, y: number, fx: number, fy: number } | null>(null)
 
-  // The window is as wide as a card and as tall as the picture height. With natural
-  // height it follows the picture's own shape, up to that same height
-  const cardW = s.cardWidth
-  const natural = att.width && att.height ? att.width / att.height : cardW / s.pictureMaxHeight
-  const h = s.pictureHeight === "fixed" ? s.pictureMaxHeight : Math.min(s.pictureMaxHeight, cardW / natural)
-  const fit = Math.min(1, 640 / cardW, (window.innerHeight * 0.5) / h)
-  const boxW = Math.round(cardW * fit), boxH = Math.round(h * fit)
+  const { shape, fit } = pictureView({ pictureShape: shapeChoice, pictureFit: fitChoice }, defaults)
+  const match = shape === "match"
+  // The window is a card's width wide; its height follows the shape (capped when matching a tall picture)
+  const ratio = shapeRatio(shape, att)
+  const cardH = match ? Math.min(defaults.maxHeight, defaults.cardWidth / ratio) : defaults.cardWidth / ratio
+  const scale = Math.min(520 / defaults.cardWidth, (window.innerHeight * 0.5) / cardH)
+  const boxW = Math.round(defaults.cardWidth * scale), boxH = Math.round(cardH * scale)
 
   const set = (p: Partial<PictureFrame>) => setF((cur) => ({ ...cur, ...p }))
   const down = (e: React.PointerEvent) => { e.currentTarget.setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, fx: f.x, fy: f.y } }
@@ -51,49 +55,70 @@ export function FrameEditor({ att, settings: s, update, onDone, onCancel }: Prop
       {url && <img ref={ref} src={url} alt="" draggable={false} />}
     </div>
   )
+  const usingDefaults = shapeChoice === null && fitChoice === null
 
   return (
-    <div className="framer" role="dialog" aria-label="Frame this picture">
-      <div className="framer__stage" style={{ width: boxW, height: boxH }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
-        {layer("framer__ghost")}
-        {layer("framer__lit", img)}
-        <div className="framer__edge" aria-hidden>
-          <i /><i /><i /><i />
-          <b className="framer__cross" />
+    <div className="framer" data-fit={fit} role="dialog" aria-label="Frame this picture">
+      <div className="framer__main">
+        <div className="framer__canvas">
+          <div className="framer__stage" style={{ width: boxW, height: boxH }} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}>
+            {layer("framer__ghost")}
+            {layer("framer__lit", img)}
+            <div className="framer__edge" aria-hidden><i /><i /><i /><i /><b className="framer__cross" /></div>
+          </div>
+          <p className="framer__hint">The bright window is your card's picture. Drag to move, scroll to zoom.</p>
         </div>
-      </div>
-      <p className="framer__hint">The bright window is what your card shows. Drag to move, scroll to zoom.</p>
 
-      <div className="framer__controls">
-        <label>Zoom
-          <input className="range" type="range" min={0.3} max={4} step={0.01} value={f.zoom} onChange={(e) => set({ zoom: Number(e.target.value) })} />
-          <span className="text-3">{Math.round(f.zoom * 100)}%</span>
-        </label>
-        <label>Rotate
-          <input className="range" type="range" min={-45} max={45} step={0.5} value={f.rotate} onChange={(e) => set({ rotate: Number(e.target.value) })} />
-          <span className="text-3">{f.rotate}°</span>
-        </label>
-        <div className="framer__crop">
-          <span>Shape</span>
-          <div className="segmented">
-            <button aria-pressed={s.pictureFit === "cover"} onClick={() => update({ pictureFit: "cover" })}>Fill</button>
-            <button aria-pressed={s.pictureFit === "contain"} onClick={() => update({ pictureFit: "contain" })}>Whole picture</button>
-          </div>
-          <span>Height</span>
-          <div className="segmented">
-            <button aria-pressed={s.pictureHeight === "fixed"} onClick={() => update({ pictureHeight: "fixed" })}>Fixed</button>
-            <button aria-pressed={s.pictureHeight === "natural"} onClick={() => update({ pictureHeight: "natural" })}>Natural</button>
-          </div>
-          <PixelField value={s.pictureMaxHeight} onCommit={(n) => update({ pictureMaxHeight: n })} />
-        </div>
-        <p className="text-3 framer__note">Shape and height apply to every card. The position is just for this picture.</p>
+        <aside className="framer__panel">
+          <h3>Frame this picture</h3>
+
+          <section>
+            <h4>Shape <span className="text-3">for this card</span></h4>
+            <div className="framer__shapes">
+              {SHAPES.map((s) => (
+                <button key={s.id} className="framer__shape" aria-pressed={shape === s.id} onClick={() => setShape(s.id === defaults.shape && fitChoice === null ? null : s.id)} title={s.id === "match" ? "As wide as the card, as tall as the picture needs. Nothing is cropped" : `Crop to ${s.label}`}>
+                  <ShapeGlyph shape={s.id} />
+                  <span>{s.label}{s.id === defaults.shape ? " ·" : ""}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-3 framer__help">{match ? "The picture is as wide as the card and as tall as it needs to be." : `Cropped to ${shape}. A · marks your default.`}</p>
+          </section>
+
+          <section>
+            <h4>Fit</h4>
+            <div className="framer__fits">
+              <button aria-pressed={fit === "cover"} onClick={() => setFit("cover")}><strong>Fill</strong><span>Covers the window; the edges are cropped</span></button>
+              <button aria-pressed={fit === "contain"} onClick={() => setFit("contain")}><strong>Whole picture</strong><span>Shows all of it, with space around</span></button>
+            </div>
+          </section>
+
+          <section>
+            <h4>Position</h4>
+            <label className="framer__slider">Zoom
+              <input className="range" type="range" min={0.3} max={4} step={0.01} value={f.zoom} onChange={(e) => set({ zoom: Number(e.target.value) })} />
+              <span className="text-3">{Math.round(f.zoom * 100)}%</span>
+            </label>
+            <label className="framer__slider">Rotate
+              <input className="range" type="range" min={-45} max={45} step={0.5} value={f.rotate} onChange={(e) => set({ rotate: Number(e.target.value) })} />
+              <span className="text-3">{f.rotate}°</span>
+            </label>
+            <div className="framer__quick">
+              <button className="btn btn--sm btn--secondary" onClick={() => set({ x: 0, y: 0 })}>Centre</button>
+              <button className="btn btn--sm btn--secondary" onClick={() => set({ rotate: 0 })}>Straighten</button>
+              <button className="btn btn--sm btn--ghost" disabled={same(f, NONE)} onClick={() => setF(NONE)}>Reset</button>
+            </div>
+          </section>
+
+          <p className="text-3 framer__help">The shape and fit are saved on this card. Your defaults for every card are in Settings › Cards and pictures.</p>
+        </aside>
       </div>
 
       <div className="framer__acts">
-        <button className="btn btn--ghost" disabled={same(f, NONE)} onClick={() => setF(NONE)}>Reset</button>
+        <button className="btn btn--ghost" disabled={usingDefaults} onClick={() => { setShape(null); setFit(null) }}>Use my defaults</button>
         <span className="spacer" />
         <button className="btn btn--secondary" onClick={onCancel}>Cancel</button>
-        <button className="btn btn--primary" onClick={() => onDone(same(f, NONE) ? undefined : f)}>Use this</button>
+        <button className="btn btn--primary" onClick={() => onDone(same(f, NONE) ? undefined : f, { pictureShape: shapeChoice, pictureFit: fitChoice })}>Use this</button>
       </div>
     </div>
   )

@@ -127,7 +127,6 @@ export default function App() {
         {vault && (vault.encryptedOpen || vault.lockedNotesOpen) && (
           <button className="btn btn--icon" aria-label="Lock sensitive notes" title="Lock sensitive notes" onClick={() => void vault.lock()}><IconLock /></button>
         )}
-        <button className="btn btn--icon" aria-label="Settings" title="Settings (⌘,)" onClick={() => setShowSettings("appearance")}><IconGear /></button>
         {firebaseConfigured && (user
           ? <button className="avatar account-button" title={`Account: ${user.email ?? ""}`} onClick={() => setShowSettings("account")}>
               {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : initial}
@@ -135,6 +134,7 @@ export default function App() {
           : <button className="btn btn--primary btn--sm" onClick={() => setShowSignIn(true)}>Sign in</button>)}
       </>
     ),
+    sidebarFooter: <button className="nav" title="Settings (⌘,)" onClick={() => setShowSettings("appearance")}><IconGear /><span className="nav__label">Settings</span></button>,
     groups: groups.map((g) => ({ id: g.id, name: g.name })),
     onManageGroups: user ? () => setShowGroups(true) : undefined,
     onShare: user ? (n: Note) => setSharing(n.id) : undefined,

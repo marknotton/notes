@@ -23,8 +23,22 @@ describe("sanitiseSettings", () => {
 
 describe("pictureMaxHeight", () => {
   it("stays within 60 to 600 and falls back to the default", () => {
-    expect(sanitiseSettings({ pictureMaxHeight: 5000 }).pictureMaxHeight).toBe(600)
-    expect(sanitiseSettings({ pictureMaxHeight: 3 }).pictureMaxHeight).toBe(60)
-    expect(sanitiseSettings({ pictureMaxHeight: "tall" }).pictureMaxHeight).toBe(220)
+    expect(sanitiseSettings({ pictureShape: "16:9", pictureMaxHeight: 5000 }).pictureMaxHeight).toBe(600)
+    expect(sanitiseSettings({ pictureShape: "16:9", pictureMaxHeight: 3 }).pictureMaxHeight).toBe(60)
+    expect(sanitiseSettings({ pictureMaxHeight: "tall" }).pictureMaxHeight).toBe(420)
   })
+})
+
+describe("pictureShape", () => {
+  it("defaults to 16:9 and reads the old natural height as match", () => {
+    expect(sanitiseSettings({}).pictureShape).toBe("16:9")
+    expect(sanitiseSettings({ pictureHeight: "natural" }).pictureShape).toBe("match")
+    expect(sanitiseSettings({ pictureShape: "4:3" }).pictureShape).toBe("4:3")
+    expect(sanitiseSettings({ pictureShape: "weird" }).pictureShape).toBe("16:9")
+  })
+})
+
+it("drops the old 220px default but keeps a chosen one", () => {
+  expect(sanitiseSettings({ pictureMaxHeight: 220 }).pictureMaxHeight).toBe(420)
+  expect(sanitiseSettings({ pictureShape: "match", pictureMaxHeight: 220 }).pictureMaxHeight).toBe(220)
 })
