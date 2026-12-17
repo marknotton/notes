@@ -812,3 +812,26 @@ html:has(.page) body { overflow: auto; }
 .framer__fits button { color: var(--text); }
 .framer__check { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .framer__panel h3 { white-space: nowrap; }
+
+/* ── Pictures inside the text ── */
+.noteimg { margin: 0; width: 100%; }
+.noteimg img { display: block; width: 100%; height: auto; border-radius: var(--radius); }
+.noteimg__missing { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 6%, transparent); color: var(--text-3); }
+.noteimg-wrap { display: flex; margin: 10px 0; }
+.noteimg-wrap--left { justify-content: flex-start; }
+.noteimg-wrap--center { justify-content: center; }
+.noteimg-wrap--right { justify-content: flex-end; }
+.noteimg-wrap--preview { margin: 6px 0; }
+.noteimg-wrap--preview .noteimg { width: var(--w, 100%); }
+.noteimg-box { position: relative; max-width: 100%; }
+.noteimg-wrap.is-selected .noteimg img { outline: 2px solid var(--accent); outline-offset: 2px; }
+.noteimg-bar { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px; background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-lg); max-width: calc(100% - 16px); overflow-x: auto; }
+.noteimg-bar button { border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-sm); padding: 4px 8px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; }
+.noteimg-bar button:hover { background: var(--surface-3); }
+.noteimg-bar button.is-on { background: var(--accent); color: var(--on-accent); }
+.noteimg-bar__sep { width: 1px; align-self: stretch; margin: 2px 3px; background: var(--border); }
+.noteimg-grip { position: absolute; right: -6px; top: 50%; width: 10px; height: 44px; margin-top: -22px; border-radius: 6px; background: var(--accent); cursor: ew-resize; touch-action: none; }
+@media (max-width: 640px) {
+  .noteimg-box, .noteimg-wrap--preview .noteimg { width: 100% !important; }
+  .noteimg-grip { display: none; }
+}

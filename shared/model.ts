@@ -46,7 +46,12 @@ export interface Attachment {
   frame?: PictureFrame
   /** The same, for when the note is open. Missing means the same as on the card */
   frameOpen?: PictureFrame
+  /** A picture placed inside the text, not the card's featured picture */
+  inline?: boolean
 }
+
+/** The pictures a card and the top of an open note show (not those placed inside the text) */
+export const featuredPictures = (n: { attachments: Attachment[] }) => n.attachments.filter((a) => !a.inline)
 
 /** Pan as a percentage of the picture's own size, zoom as a multiple (1 = filling the frame), rotation in degrees */
 /** The shape a card crops its pictures to ("match" follows each picture's own shape) */

@@ -10,7 +10,7 @@ export type Layout = "masonry" | "grid" | "list"
 export type GroupBy = "none" | "label" | "colour" | "date" | "group"
 
 export interface AppSettings {
-  version: 1
+  version: number
   theme: ThemeMode
   preset: ThemePreset
   /** Custom accent, overrides the preset's when set (#rrggbb) */
@@ -41,7 +41,7 @@ export interface AppSettings {
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  version: 1,
+  version: 2,
   theme: "system",
   preset: "studio",
   accent: null,
@@ -52,7 +52,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fontScale: 1,
   showCardMeta: true,
   pictureFit: "cover",
-  pictureShape: "16:9",
+  pictureShape: "4:3",
   pictureMaxHeight: 420,
   wallpaper: null,
   groupBy: "none",
@@ -73,7 +73,7 @@ export function sanitiseSettings(raw: unknown): AppSettings {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>
   const d = DEFAULT_SETTINGS
   return {
-    version: 1,
+    version: 2,
     theme: pick(r.theme, ["system", "light", "dark"] as const, d.theme),
     preset: pick(r.preset, ["studio", "paper", "midnight", "forest", "sunset"] as const, d.preset),
     accent: typeof r.accent === "string" && /^#[0-9a-f]{6}$/i.test(r.accent) ? r.accent : null,
@@ -85,7 +85,8 @@ export function sanitiseSettings(raw: unknown): AppSettings {
     showCardMeta: bool(r.showCardMeta, d.showCardMeta),
     pictureFit: pick(r.pictureFit, ["cover", "contain"] as const, d.pictureFit),
     // Older settings had "natural" height, which is what "match" is now
-    pictureShape: pick(r.pictureShape ?? (r.pictureHeight === "natural" ? "match" : undefined), PICTURE_SHAPES, d.pictureShape),
+    // Files from before version 2 saved the old 16:9 default as if it were a choice, so it isn't kept
+    pictureShape: pick(r.version === 2 || r.pictureShape !== "16:9" ? r.pictureShape ?? (r.pictureHeight === "natural" ? "match" : undefined) : undefined, PICTURE_SHAPES, d.pictureShape),
     // 220 was the old fixed height, saved as a default by earlier versions, so it isn't a real choice
     pictureMaxHeight: typeof r.pictureMaxHeight === "number" && Number.isFinite(r.pictureMaxHeight) && !(r.pictureMaxHeight === 220 && r.pictureShape === undefined) ? Math.round(Math.min(600, Math.max(60, r.pictureMaxHeight))) : d.pictureMaxHeight,
     wallpaper: typeof r.wallpaper === "string" && r.wallpaper.length < 1_500_000 ? r.wallpaper : null,

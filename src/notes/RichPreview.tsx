@@ -1,17 +1,18 @@
 import type { ReactNode } from "react"
-import type { RichNode } from "../../shared/model"
+import type { Attachment, RichNode } from "../../shared/model"
+import { InlinePicture } from "./NoteImage"
 
 // ── Read-only rich text for cards ─────────────────────────────────────────────
 // Turns Tiptap JSON into plain React elements (text is escaped by React).
 // Stops after `maxBlocks` top-level blocks to keep cards light.
 
-export function RichPreview({ doc, maxBlocks = 12 }: { doc: RichNode | null, maxBlocks?: number }) {
+export function RichPreview({ doc, maxBlocks = 12, pictures = [] }: { doc: RichNode | null, maxBlocks?: number, pictures?: Attachment[] }) {
   if (!doc?.content?.length) return null
-  return <div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i))}</div>
+  return <div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i, pictures))}</div>
 }
 
-function block(n: RichNode, key: number | string): ReactNode {
-  const kids = () => n.content?.map((c, i) => block(c, i))
+function block(n: RichNode, key: number | string, pictures: Attachment[]): ReactNode {
+  const kids = () => n.content?.map((c, i) => block(c, i, pictures))
   switch (n.type) {
     case "paragraph": return <p key={key}>{inline(n.content)}</p>
     case "heading": { const H = (`h${Math.min(3, Number(n.attrs?.level ?? 1))}`) as "h1"; return <H key={key}>{inline(n.content)}</H> }
@@ -23,6 +24,7 @@ function block(n: RichNode, key: number | string): ReactNode {
     case "blockquote": return <blockquote key={key}>{kids()}</blockquote>
     case "codeBlock": return <pre key={key}><code>{inline(n.content)}</code></pre>
     case "horizontalRule": return <hr key={key} />
+    case "noteImage": return <div key={key} className={`noteimg-wrap noteimg-wrap--preview noteimg-wrap--${String(n.attrs?.align ?? "center")}`}><InlinePicture att={pictures.find((a) => a.id === n.attrs?.attachmentId)} width={Number(n.attrs?.width ?? 100)} align={String(n.attrs?.align ?? "center")} alt={String(n.attrs?.alt ?? "")} /></div>
     case "linkCard": return <p key={key} className="rich__linkline">🔗 {String(n.attrs?.title || n.attrs?.url || "")}</p>
     default: return n.content ? <div key={key}>{kids()}</div> : null
   }

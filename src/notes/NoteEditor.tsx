@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { contentDiffers, same } from "../../shared/merge"
-import { liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
+import { featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
 import { IconArchive, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
@@ -21,6 +21,7 @@ import { MAX_LINKS, fetchPreview, isUrl } from "../lib/unfurl"
 import { AttachmentStrip } from "./AttachmentStrip"
 import { editorHooks } from "./editorHooks"
 import { addImages } from "../lib/attachments"
+import { InlinePictures } from "./NoteImage"
 
 // ── The note editor ───────────────────────────────────────────────────────────
 // Edits a draft copy. Save (⌘S) writes it to this device straight away; sync
@@ -155,7 +156,14 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
   useEffect(() => { if (dirty && state !== "saving") setState("dirty") }, [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const close = useCallback(async () => {
-    if (dirty) {
+    // Pictures taken out of the text are dropped from the note now, not while editing, so undo can bring them back
+    const used = new Set<string>()
+    const walk = (n: RichNode | null | undefined) => { if (!n) return; if (n.type === "noteImage") used.add(String(n.attrs?.attachmentId)); n.content?.forEach(walk) }
+    walk(draftRef.current.body)
+    const kept = draftRef.current.attachments.filter((a) => !a.inline || used.has(a.id))
+    const pruned = kept.length !== draftRef.current.attachments.length
+    if (pruned) { draftRef.current = { ...draftRef.current, attachments: kept }; setDraft(draftRef.current) }
+    if (dirty || pruned) {
       if (autosave) { if (!await save()) return }
       else {
         const choice = await dialogs.unsaved({ title: "Save changes to this note?", body: "Your edits haven't been saved yet." })
@@ -198,11 +206,18 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
 
   // Pictures: shrunk and saved on this device at once, uploaded once the note syncs
   const fileInput = useRef<HTMLInputElement>(null)
-  const [dropping, setDropping] = useState(false)
-  const attach = async (files: File[]) => {
-    const { added, skipped } = await addImages(store, note.id, files)
-    if (added.length) setDraft((d) => ({ ...d, attachments: [...d.attachments, ...added] }))
+  // A card has one featured picture; any others go inside the text
+  const setFeatured = async (file: File) => {
+    const { added, skipped } = await addImages(store, note.id, [file])
+    if (added.length) setDraft((d) => ({ ...d, attachments: [...d.attachments.filter((a) => a.inline), added[0]] }))
     if (skipped.length) toast(skipped.join(". "), { kind: "error" })
+  }
+  const addInline = async (files: File[]) => {
+    const { added, skipped } = await addImages(store, note.id, files)
+    const marked = added.map((a) => ({ ...a, inline: true }))
+    if (marked.length) setDraft((d) => ({ ...d, attachments: [...d.attachments, ...marked] }))
+    if (skipped.length) toast(skipped.join(". "), { kind: "error" })
+    return marked
   }
 
   const pickReminder = (current: number | null) => new Promise<number | null | undefined>((resolve) => setReminderFor({ current, resolve }))
@@ -273,34 +288,27 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
     : persisted.current ? syncLabel(store.isPending(note.id)) : "New note"
 
   return (
+    <InlinePictures.Provider value={draft.attachments}>
     <div className="modal-backdrop editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) void close() }}>
-      <div className={`editor${draft.colour !== "default" ? " editor--coloured" : ""}${dropping ? " is-dropping" : ""}`} role="dialog" aria-modal="true" aria-label="Edit note"
+      <div className={`editor${draft.colour !== "default" ? " editor--coloured" : ""}`} role="dialog" aria-modal="true" aria-label="Edit note"
         style={{ ...colourStyle(draft.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
         onPaste={(e) => {
-          const files = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"))
-          if (files.length) { e.preventDefault(); void attach(files); return }
+          if ([...e.clipboardData.files].some((f) => f.type.startsWith("image/"))) return
           // A pasted link also gets a preview card (the text is pasted as usual)
           const text = e.clipboardData.getData("text/plain").trim()
           if (isUrl(text)) setDraft((d) => (d.links.some((l) => l.url === text) || d.links.length >= MAX_LINKS ? d : { ...d, links: [...d.links, { url: text }] }))
         }}
-        onDragOver={(e) => { if (e.dataTransfer.types.includes("Files")) { e.preventDefault(); setDropping(true) } }}
-        onDragLeave={(e) => { if (e.currentTarget === e.target) setDropping(false) }}
-        onDrop={(e) => {
-          setDropping(false)
-          const files = [...e.dataTransfer.files]
-          if (files.length) { e.preventDefault(); void attach(files) }
-        }}
         >
-        <input ref={fileInput} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) void attach(f) }} />
+        <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void setFeatured(f) }} />
 
         {draft.conflictOf && (
           <div className="banner editor__banner"><IconAlert /> <span>This is a conflict copy: the text couldn't be merged automatically. Compare it with the original, keep what you need, then delete this copy.</span></div>
         )}
         {error && <div className="banner banner--error editor__banner"><IconAlert /> <span>Couldn't save on this device: {error}</span> <button className="btn btn--sm btn--secondary" onClick={() => void save()}>Try again</button></div>}
 
-        {draft.attachments.length > 0 && (
+        {featuredPictures(draft).length > 0 && (
           <div className="editor__pics">
-            <AttachmentStrip note={draft} onRemove={(id: string) => set({ attachments: draft.attachments.filter((a) => a.id !== id) })}
+            <AttachmentStrip note={draft} onRemove={async (id: string) => { if (await dialogs.confirm({ title: "Remove this picture?", body: "It will be taken off the note.", confirmLabel: "Remove", danger: true })) set({ attachments: draft.attachments.filter((a) => a.id !== id) }) }}
               framing={framing ? { onView: (v) => set(v), onFrame: (id, frames) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _a, frameOpen: _b, ...rest } = a; return { ...rest, ...frames } }) }),
                 onReplace: async (id, file) => {
                   const { added, skipped } = await addImages(store, note.id, [file])
@@ -324,7 +332,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           )}
           {draft.type === "checklist"
             ? <Checklist items={draft.items} onChange={(items) => set({ items })} onPickReminder={pickReminder} />
-            : <RichEditor value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} autoFocus={false} promptForLink={promptForLink}
+            : <RichEditor value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} autoFocus={false} promptForLink={promptForLink} onImages={draft.sensitivity === "encrypted" ? undefined : addInline}
                 editorRef={editorHooks.setEditor} />}
           {draft.links.length > 0 && (
             <div className="editor__links">
@@ -346,7 +354,6 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             <button className="btn btn--icon" aria-label="Colour and background" title="Colour and background" onClick={(e) => colourPop.open(e.currentTarget)}><IconPalette /></button>
             <button className="btn btn--icon" aria-label="Labels" title="Labels" onClick={(e) => labelPop.open(e.currentTarget)}><IconLabel /></button>
             {onShare && <button className="btn btn--icon" aria-label="Share and groups" title="Share and groups" onClick={() => onShare(draft)}><IconUsers /></button>}
-            <button className="btn btn--icon" aria-label="Add pictures" title="Add pictures (or paste or drop them)" onClick={() => fileInput.current?.click()}><IconImage /></button>
             {editorHooks.addLink && <button className="btn btn--icon" aria-label="Add a link preview" title="Add a link preview" onClick={() => editorHooks.addLink?.(draft, set, dialogs)}><IconLink /></button>}
             <button className="btn btn--icon" aria-label={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} title={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} onClick={draft.type === "checklist" ? toText : toChecklist}>{draft.type === "checklist" ? <IconText /> : <IconList />}</button>
             <button className="btn btn--icon" aria-label={draft.archived ? "Restore from archive" : "Archive"} title={draft.archived ? "Restore from archive" : "Archive"} onClick={() => set({ archived: !draft.archived })}>{draft.archived ? <IconUnarchive /> : <IconArchive />}</button>
@@ -374,6 +381,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
       {morePop.anchor && (
         <Popover anchor={morePop.anchor} onClose={morePop.close} align="end">
           {onSensitivity && <button className="menu__item" onClick={() => { morePop.close(); onSensitivity(draft, set) }}><IconShield /> Lock or encrypt…</button>}
+          <button className="menu__item" onClick={() => { morePop.close(); fileInput.current?.click() }}><IconImage /> {featuredPictures(draft).length ? "Change card picture" : "Add card picture"}</button>
           <button className="menu__item" onClick={() => { morePop.close(); void copyText(noteToClipboard(draft)).then(() => toast("Copied")) }}><IconCopy /> Copy text</button>
           <button className="menu__item" onClick={() => { morePop.close(); void copyText(tidyCopy(noteToMarkdown(draft))).then(() => toast("Copied as Markdown")) }}><IconCopy /> Copy as Markdown</button>
           <button className="menu__item" onClick={async () => {
@@ -393,6 +401,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
       )}
       {reminderFor && <ReminderDialog current={reminderFor.current} onDone={(v) => { reminderFor.resolve(v); setReminderFor(null) }} />}
     </div>
+    </InlinePictures.Provider>
   )
 }
 

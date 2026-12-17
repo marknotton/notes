@@ -54,6 +54,8 @@ const FENCE = /^\s*(```|~~~)/
 const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/
 const RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/
 const QUOTE = /^\s{0,3}>\s?/
+// A picture saved with the note: ![name](attachment:ID "w=50 a=center"), on a line of its own
+const NOTE_IMAGE = /^\s*!\[([^\]]*)\]\(attachment:([\w-]+)(?:\s+"([^"]*)")?\)\s*$/
 
 const width = (s: string) => s.replace(/\t/g, "  ").length
 const para = (t: string): RichNode => ({ type: "paragraph", ...(t ? { content: inline(t) } : {}) } as RichNode)
@@ -112,7 +114,7 @@ function level(items: Item[], pos: { i: number }, base: number): RichNode[] {
 function blocks(lines: string[]): RichNode[] {
   const out: RichNode[] = []
   let i = 0
-  const startsBlock = (l: string) => !l.trim() || FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || LIST.test(l)
+  const startsBlock = (l: string) => !l.trim() || NOTE_IMAGE.test(l) || FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || LIST.test(l)
   while (i < lines.length) {
     const line = lines[i]
     if (!line.trim()) { i++; continue }
@@ -125,6 +127,12 @@ function blocks(lines: string[]): RichNode[] {
       i++
       out.push({ type: "codeBlock", ...(body.length ? { content: [{ type: "text", text: body.join("\n") }] } : {}) } as RichNode)
       continue
+    }
+    const img = NOTE_IMAGE.exec(line)
+    if (img) {
+      const w = /\bw=(\d+)/.exec(img[3] ?? ""), a = /\ba=(left|center|right)/.exec(img[3] ?? "")
+      out.push({ type: "noteImage", attrs: { attachmentId: img[2], alt: img[1], width: w ? Math.min(100, Math.max(10, Number(w[1]))) : 100, align: a ? a[1] : "center" } })
+      i++; continue
     }
     const h = HEADING.exec(line)
     if (h) { out.push({ type: "heading", attrs: { level: Math.min(3, h[1].length) }, content: inline(h[2]) }); i++; continue }

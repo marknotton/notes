@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react"
-import type { Attachment, Note, PictureFit, PictureFrame, PictureShape } from "../../shared/model"
+import { featuredPictures, type Attachment, type Note, PictureFit, PictureFrame, PictureShape } from "../../shared/model"
 import { IconChevronRight, IconImage, IconX } from "../icons"
 import { useAttachmentUrl } from "../lib/attachments"
 import { FrameEditor } from "./FrameEditor"
@@ -39,7 +39,7 @@ export function AttachmentStrip({ note, compact, onRemove, framing }: { note: No
   const card = pictureView(note, defaults)
   // Open, a note follows its card unless it has been given a shape or fit of its own
   const { shape, fit } = view === "open" ? { shape: note.pictureShapeOpen ?? card.shape, fit: note.pictureFitOpen ?? card.fit } : card
-  const pics = note.attachments
+  const pics = featuredPictures(note)
   if (!pics.length) return null
   const shown = compact ? pics.slice(0, 4) : pics
   const extra = pics.length - shown.length

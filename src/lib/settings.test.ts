@@ -30,11 +30,11 @@ describe("pictureMaxHeight", () => {
 })
 
 describe("pictureShape", () => {
-  it("defaults to 16:9 and reads the old natural height as match", () => {
-    expect(sanitiseSettings({}).pictureShape).toBe("16:9")
+  it("defaults to 4:3 and reads the old natural height as match", () => {
+    expect(sanitiseSettings({}).pictureShape).toBe("4:3")
     expect(sanitiseSettings({ pictureHeight: "natural" }).pictureShape).toBe("match")
     expect(sanitiseSettings({ pictureShape: "4:3" }).pictureShape).toBe("4:3")
-    expect(sanitiseSettings({ pictureShape: "weird" }).pictureShape).toBe("16:9")
+    expect(sanitiseSettings({ pictureShape: "weird" }).pictureShape).toBe("4:3")
   })
 })
 

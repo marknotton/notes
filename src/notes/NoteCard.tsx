@@ -1,5 +1,5 @@
 import { memo, type MouseEvent } from "react"
-import { liveItems, type Note } from "../../shared/model"
+import { featuredPictures, liveItems, type Note } from "../../shared/model"
 import { IconArchive, IconBell, IconCheckbox, IconLock, IconPalette, IconPin, IconRestore, IconShield, IconTrash, IconUnarchive, IconUsers, IconPaperclip, IconCheck, IconCopy } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { RichPreview } from "./RichPreview"
@@ -67,7 +67,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
         </button>
       )}
 
-      {!hidden && n.attachments.length > 0 && (
+      {!hidden && featuredPictures(n).length > 0 && (
         <div style={{ display: "contents" }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); actions.pictures(n, e.target instanceof HTMLElement ? (e.target.closest(".pic") as HTMLElement | null) ?? e.currentTarget : e.currentTarget) }}>
           <AttachmentStrip note={n} compact />
         </div>
@@ -77,7 +77,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
 
       {hidden ? <HiddenPreview n={n} /> : n.type === "checklist" ? (
         <>
-        {n.bodyText && <RichPreview doc={n.body} maxBlocks={3} />}
+        {n.bodyText && <RichPreview doc={n.body} maxBlocks={3} pictures={n.attachments} />}
         <ul className="card__checks">
           {open.slice(0, 8).map((i) => (
             <li key={i.id} style={{ "--indent": i.indent } as React.CSSProperties}>
@@ -90,7 +90,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
         </ul>
         </>
       ) : (
-        <RichPreview doc={n.body} />
+        <RichPreview doc={n.body} pictures={n.attachments} />
       )}
 
       {!hidden && n.links.slice(0, 1).map((l) => <LinkPreviewCard key={l.url} link={l} compact />)}

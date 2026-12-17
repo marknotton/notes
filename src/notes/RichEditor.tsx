@@ -6,9 +6,10 @@ import { Placeholder } from "@tiptap/extensions"
 import type { RichNode } from "../../shared/model"
 import { looksLikeMarkdown, markdownToRich } from "../../shared/markdown"
 import { richToMarkdown } from "../../shared/text"
-import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
+import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconImage, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
 import { openExternal } from "../lib/platform"
 import { extraExtensions } from "./editorExtensions"
+import { NoteImage } from "./NoteImage"
 
 // ── Rich text editor ──────────────────────────────────────────────────────────
 // Tiptap (ProseMirror) for editing, with our own toolbar. The same editor runs
@@ -24,9 +25,12 @@ interface Props {
   editorRef?: (e: Editor | null) => void
   /** A short description box: no toolbar, no Markdown view */
   compact?: boolean
+  /** Saves pictures with the note and returns their attachments, so they can be placed in the text. Without it, pictures can't be added here */
+  onImages?: (files: File[]) => Promise<{ id: string, name: string }[]>
 }
 
-export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact }: Props) {
+export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages }: Props) {
+  const imagesRef = useRef(onImages); imagesRef.current = onImages
   const changing = useRef(false)
   const instance = useRef<Editor | null>(null)
   const [markdown, setMarkdown] = useState(false)
@@ -37,6 +41,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
         link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" } }
       }),
       TaskList,
+      NoteImage,
       TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder }),
       ...extraExtensions()
@@ -53,12 +58,19 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
       },
       // Pasted Markdown becomes formatted text. Ordinary text and rich pastes are left alone
       handlePaste: (view, event) => {
+        const pics = [...(event.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"))
+        if (pics.length && imagesRef.current) { event.preventDefault(); void place(pics); return true }
         const data = event.clipboardData
         const plain = data?.getData("text/plain") ?? ""
         if (!plain || !looksLikeMarkdown(plain) || view.state.selection.$from.parent.type.name === "codeBlock") return false
         if (/<(h[1-6]|ul|ol|li|strong|b|em|i|table|a|blockquote)[\s>]/i.test(data?.getData("text/html") ?? "")) return false
         instance.current?.chain().focus().insertContent(markdownToRich(plain).content ?? []).run()
         return true
+      },
+      handleDrop: (_view, event) => {
+        const pics = [...(event.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith("image/"))
+        if (!pics.length || !imagesRef.current) return false
+        event.preventDefault(); void place(pics); return true
       }
     },
     onUpdate: ({ editor }) => {
@@ -69,6 +81,13 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
   })
 
   useEffect(() => { instance.current = editor; editorRef?.(editor) }, [editor, editorRef])
+
+  /** Saves the pictures with the note, then puts them in the text where the caret is */
+  const place = async (files: File[]) => {
+    const added = await imagesRef.current?.(files)
+    if (!added?.length) return
+    instance.current?.chain().focus().insertContent(added.map((a) => ({ type: "noteImage", attrs: { attachmentId: a.id, alt: a.name, width: 100, align: "center" } }))).run()
+  }
 
   // Outside changes (a sync arriving while the note is open, not dirty)
   useEffect(() => {
@@ -95,7 +114,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
   return (
     <div className={`rich-editor${compact ? " rich-editor--compact" : ""}`}>
       <EditorContent editor={editor} />
-      {!compact && <Toolbar editor={editor} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} />}
+      {!compact && <Toolbar editor={editor} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} onPicture={onImages ? (files) => void place(files) : undefined} />}
     </div>
   )
 }
@@ -109,7 +128,8 @@ function MarkdownBox({ value, onChange }: { value: RichNode | null, onChange: (d
   )
 }
 
-function Toolbar({ editor, promptForLink, onMarkdown }: { editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void }) {
+function Toolbar({ editor, promptForLink, onMarkdown, onPicture }: { editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void, onPicture?: (files: File[]) => void }) {
+  const pick = useRef<HTMLInputElement>(null)
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
@@ -146,6 +166,8 @@ function Toolbar({ editor, promptForLink, onMarkdown }: { editor: Editor, prompt
       <T on={s.quote} label="Quote" onClick={() => chain().toggleBlockquote().run()}><IconQuote /></T>
       <T on={s.code} label="Code" onClick={() => chain().toggleCodeBlock().run()}><IconCode /></T>
       <T label="Divider" onClick={() => chain().setHorizontalRule().run()}><IconDivider /></T>
+      {onPicture && <T label="Picture in the text" onClick={() => pick.current?.click()}><IconImage /></T>}
+      <input ref={pick} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) onPicture?.(f) }} />
       <span className="spacer" />
       <button type="button" className="btn btn--sm btn--ghost rich-toolbar__md" title="Edit as Markdown" onClick={onMarkdown}>Markdown</button>
       <T label="Undo" disabled={!s.canUndo} onClick={() => chain().undo().run()}><IconUndo /></T>

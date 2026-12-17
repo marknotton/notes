@@ -76,3 +76,17 @@ describe("tidyCopy", () => {
     expect(tidyCopy("\n\n  Title  \n  \n   - item   \t\n\n")).toBe("Title\n\n   - item")
   })
 })
+
+describe("pictures in the text", () => {
+  it("round-trips a picture with its width and alignment", async () => {
+    const { richToMarkdown } = await import("./text")
+    const doc = { type: "doc", content: [
+      { type: "paragraph", content: [{ type: "text", text: "Before" }] },
+      { type: "noteImage", attrs: { attachmentId: "abc-1", alt: "Car", width: 50, align: "right" } }
+    ] }
+    const md = richToMarkdown(doc as never)
+    expect(md).toContain('![Car](attachment:abc-1 "w=50 a=right")')
+    const back = markdownToRich(md)
+    expect(back.content?.[1]).toEqual(doc.content[1])
+  })
+})
