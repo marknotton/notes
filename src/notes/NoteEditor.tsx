@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { contentDiffers, same } from "../../shared/merge"
-import { featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
+import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
-import { IconArchive, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
+import { IconArchive, IconCard, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { copyText, errorMessage } from "../lib/platform"
@@ -22,6 +22,7 @@ import { AttachmentStrip } from "./AttachmentStrip"
 import { editorHooks } from "./editorHooks"
 import { addImages } from "../lib/attachments"
 import { InlinePictures } from "./NoteImage"
+import { CardPanel } from "./CardPanel"
 
 // ── The note editor ───────────────────────────────────────────────────────────
 // Edits a draft copy. Save (⌘S) writes it to this device straight away; sync
@@ -247,6 +248,16 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
     return marked
   }
 
+  // Bank card details live only in encrypted notes
+  const addCard = () => {
+    if (draftRef.current.sensitivity !== "encrypted") {
+      toast("Bank card details are kept in encrypted notes. Choose Encrypted first, then add the card.", { ms: 7000 })
+      onSensitivity?.(draftRef.current, set)
+      return
+    }
+    set({ card: { ...BLANK_CARD }, isCard: true })
+  }
+
   const pickReminder = (current: number | null) => new Promise<number | null | undefined>((resolve) => setReminderFor({ current, resolve }))
 
   // Switching between text and checklist. The note as it was before the switch
@@ -351,6 +362,11 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           <button className={`btn btn--icon${draft.pinned ? " is-active" : ""}`} aria-label={draft.pinned ? "Unpin" : "Pin"} title={draft.pinned ? "Unpin (⇧⌘P)" : "Pin (⇧⌘P)"} onClick={() => set({ pinned: !draft.pinned })}><IconPin filled={draft.pinned} /></button>
         </div>
 
+        {draft.card && (
+          <CardPanel card={draft.card} title={draft.title} onChange={(card) => set({ card })}
+            onRemove={async () => { if (await dialogs.confirm({ title: "Remove the card details?", body: "The card, its number and its code are removed from this note. The rest of the note stays.", confirmLabel: "Remove", danger: true })) set({ card: null, isCard: false }) }} />
+        )}
+
         <div className="editor__body">
           {draft.type === "checklist" && (
             <div className="editor__desc">
@@ -381,6 +397,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             <button className="btn btn--icon" aria-label="Colour and background" title="Colour and background" onClick={(e) => colourPop.open(e.currentTarget)}><IconPalette /></button>
             <button className="btn btn--icon" aria-label="Labels" title="Labels" onClick={(e) => labelPop.open(e.currentTarget)}><IconLabel /></button>
             {onShare && <button className="btn btn--icon" aria-label="Share and groups" title="Share and groups" onClick={() => onShare(draft)}><IconUsers /></button>}
+            {draft.sensitivity !== "locked" && !draft.card && <button className="btn btn--icon" aria-label="Add bank card details" title="Add bank card details" onClick={addCard}><IconCard /></button>}
             {editorHooks.addLink && <button className="btn btn--icon" aria-label="Add a link preview" title="Add a link preview" onClick={() => editorHooks.addLink?.(draft, set, dialogs)}><IconLink /></button>}
             <button className="btn btn--icon" aria-label={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} title={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} onClick={draft.type === "checklist" ? toText : toChecklist}>{draft.type === "checklist" ? <IconText /> : <IconList />}</button>
             <button className="btn btn--icon" aria-label={draft.archived ? "Restore from archive" : "Archive"} title={draft.archived ? "Restore from archive" : "Archive"} onClick={() => set({ archived: !draft.archived })}>{draft.archived ? <IconUnarchive /> : <IconArchive />}</button>

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react"
-import { IconArchive, IconBell, IconLabel, IconText, IconTrash, IconUsers, IconPencil, IconFolder } from "../icons"
+import { IconArchive, IconCard, IconBell, IconLabel, IconText, IconTrash, IconUsers, IconPencil, IconFolder } from "../icons"
 import type { View } from "./view"
 
 // ── Navigation ────────────────────────────────────────────────────────────────
@@ -11,7 +11,7 @@ interface Props {
   setView: (v: View) => void
   labels: string[]
   groups: GroupNav[]
-  counts: { notes: number, reminders: number, archive: number, trash: number }
+  counts: { notes: number, reminders: number, cards: number, archive: number, trash: number }
   collapsed: boolean
   mobileOpen: boolean
   onCloseMobile: () => void
@@ -35,6 +35,7 @@ export function Sidebar({ view, setView, labels, groups, counts, collapsed, mobi
       <nav className={`sidebar${collapsed ? " is-collapsed" : ""}${mobileOpen ? " is-open" : ""}`} aria-label="Notes">
         {item({ kind: "notes" }, <IconText />, "Notes")}
         {item({ kind: "reminders" }, <IconBell />, "Reminders", counts.reminders)}
+        {counts.cards > 0 && item({ kind: "cards" }, <IconCard />, "Cards", counts.cards)}
 
         {(groups.length > 0 || onManageGroups) && (
           <div className="sidebar__heading">

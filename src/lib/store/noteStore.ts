@@ -96,7 +96,7 @@ export class NoteStore {
   /** Saves a whole note locally and queues it for sync */
   async put(note: Note) {
     // Safety net: an encrypted note's content must never be written as plain text
-    if (note.sensitivity === "encrypted" && (note.title || note.body || note.items.length || note.links.length)) {
+    if (note.sensitivity === "encrypted" && (note.title || note.body || note.items.length || note.links.length || note.card)) {
       throw new Error("An encrypted note must be encrypted before it's saved")
     }
     const n: Note = { ...note, updatedAt: Date.now(), updatedBy: this.uid, ownerUid: note.ownerUid ?? this.uid }

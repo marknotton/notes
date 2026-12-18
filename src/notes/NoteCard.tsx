@@ -1,3 +1,4 @@
+import { WalletCard } from "./WalletCard"
 import { memo, type MouseEvent } from "react"
 import { featuredPictures, liveItems, type Note } from "../../shared/model"
 import { IconArchive, IconBell, IconCheckbox, IconLock, IconPalette, IconPin, IconRestore, IconShield, IconTrash, IconUnarchive, IconUsers, IconPaperclip, IconCheck, IconCopy } from "../icons"
@@ -67,13 +68,15 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
         </button>
       )}
 
-      {!hidden && featuredPictures(n).length > 0 && (
+      {!hidden && n.card && <WalletCard card={n.card} title={n.title} />}
+
+      {!hidden && !n.card && featuredPictures(n).length > 0 && (
         <div style={{ display: "contents" }} onContextMenu={(e) => { e.preventDefault(); e.stopPropagation(); actions.pictures(n, e.target instanceof HTMLElement ? (e.target.closest(".pic") as HTMLElement | null) ?? e.currentTarget : e.currentTarget) }}>
           <AttachmentStrip note={n} compact />
         </div>
       )}
 
-      {n.title && !hidden && <h3 className="card__title">{n.title}</h3>}
+      {n.title && !hidden && !n.card && <h3 className="card__title">{n.title}</h3>}
 
       {hidden ? <HiddenPreview n={n} /> : n.type === "checklist" ? (
         <>

@@ -41,6 +41,7 @@ export const IconCheckbox = ({ checked, ...p }: P & { checked?: boolean }) => <I
 export const IconList = (p: P) => <Icon {...p}><path d="M6.5 4h7M6.5 8h7M6.5 12h7" /><path d="m2.25 4 .9.9 1.6-1.65M2.25 8l.9.9 1.6-1.65" /><circle cx="3.25" cy="12" r=".9" /></Icon>
 export const IconText = (p: P) => <Icon {...p}><path d="M3 3.5h10M3 6.5h10M3 9.5h10M3 12.5h6" /></Icon>
 export const IconBell = (p: P) => <Icon {...p}><path d="M4 11.5V7a4 4 0 1 1 8 0v4.5l1 1H3l1-1ZM6.5 13.75a1.6 1.6 0 0 0 3 0" /></Icon>
+export const IconCard = (p: P) => <Icon {...p}><rect x="1.75" y="3.5" width="12.5" height="9" rx="1.75" /><path d="M1.75 6.75h12.5M4 10h2.5" /></Icon>
 export const IconLock = (p: P) => <Icon {...p}><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5.25 7V5a2.75 2.75 0 0 1 5.5 0v2" /></Icon>
 export const IconUnlock = (p: P) => <Icon {...p}><rect x="3" y="7" width="10" height="7" rx="1.5" /><path d="M5.25 7V5a2.75 2.75 0 0 1 5.3-1" /></Icon>
 export const IconShield = (p: P) => <Icon {...p}><path d="M8 1.75 13 3.5v4c0 3.1-2.15 5.5-5 6.75C5.15 13 3 10.6 3 7.5v-4L8 1.75Z" /><path d="m5.75 8 1.5 1.5 3-3" /></Icon>

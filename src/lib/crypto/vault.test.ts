@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
-import { newNote, type Note } from "../../../shared/model"
+import { BLANK_CARD, newNote, type Note } from "../../../shared/model"
 import { textToRich } from "../../../shared/text"
 import type { NoteStore } from "../store/noteStore"
 import { createKeys, hashPin } from "./crypto"
@@ -51,6 +51,26 @@ describe("vault", () => {
     expect(stored.cipher?.ct).toBeTruthy()
     expect(note.title).toBe("Secret")
     expect(vault.reveal(stored)?.title).toBe("Secret")
+  })
+
+  it("keeps bank card details only inside the ciphertext", async () => {
+    const { store, vault } = await setUp()
+    await vault.unlock("correct horse")
+    const card = { ...BLANK_CARD, number: "5412751234565245", cvv: "719", holder: "M Notton" }
+    const draft = { ...plain(), sensitivity: "encrypted" as const, card, isCard: true }
+    await vault.save(draft, draft)
+    const stored = store.get("n1")!
+    expect(JSON.stringify(stored)).not.toContain("5412751234565245")
+    expect(stored.card).toBeNull()
+    expect(stored.isCard).toBe(true)
+    expect(vault.reveal(stored)?.card?.cvv).toBe("719")
+  })
+
+  it("refuses to save card details in a note that isn't encrypted", async () => {
+    const { vault } = await setUp()
+    await vault.unlock("correct horse")
+    const draft = { ...plain(), card: { ...BLANK_CARD, number: "4111111111111111" } }
+    await expect(vault.save(draft, draft)).rejects.toThrow(/encrypted/)
   })
 
   it("forgets the key and the decrypted copies on lock", async () => {

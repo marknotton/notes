@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import type { Note, Sensitivity } from "../../shared/model"
 import { Modal } from "../components/Dialogs"
 import { toast } from "../components/Toasts"
@@ -139,6 +139,11 @@ export function UnlockDialog({ vault, need, signedIn, onDone }: { vault: Vault, 
     if (need === "encrypted" && !r.encrypted) throw new Error("This device can't open encrypted notes with a fingerprint. Use your passphrase")
     done()
   })
+  // Offer the fingerprint or face scan straight away where this device has it set up
+  const autoTried = useRef(false)
+  useEffect(() => {
+    if (canDevice && !autoTried.current && (mode === "pin" || mode === "passphrase")) { autoTried.current = true; useDevice() }
+  }, [canDevice]) // eslint-disable-line react-hooks/exhaustive-deps
   const switchTo = (m: UnlockMode) => { setMode(m); setValue(""); setError(null) }
 
   if (mode === "newPin") return <Modal onCancel={() => onDone(false)}><NewPin onCancel={() => onDone(false)} onSubmit={async (p) => { await vault.setPin(p); onDone(true) }} /></Modal>
@@ -185,7 +190,7 @@ export function UnlockDialog({ vault, need, signedIn, onDone }: { vault: Vault, 
           </div>
         </div>
         <div className="modal__actions">
-          {canDevice && <button type="button" className="btn btn--secondary" disabled={busy} onClick={useDevice}><IconDevice /> Use this device</button>}
+          {canDevice && <button type="button" className="btn btn--secondary" disabled={busy} onClick={useDevice}><IconDevice /> Use fingerprint or face</button>}
           <button type="button" className="btn btn--secondary" onClick={() => onDone(false)}>Cancel</button>
           <button className="btn btn--primary" disabled={busy || !value.trim()}>{busy ? <span className="spinner" /> : "Unlock"}</button>
         </div>

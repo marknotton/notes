@@ -17,6 +17,7 @@ export const EMPTY_LIST = { type: "doc", content: [{ type: "taskList", content: 
 export type View =
   | { kind: "notes" }
   | { kind: "reminders" }
+  | { kind: "cards" }
   | { kind: "label", label: string }
   | { kind: "group", groupId: string }
   | { kind: "shared" }
@@ -40,8 +41,9 @@ export function filterNotes(all: Note[], view: View, query: string, filters: Fil
     if (view.kind === "trash") { if (!n.trashedAt) continue }
     else if (n.trashedAt) continue
     if (view.kind === "archive" && !n.archived) continue
-    if ((view.kind === "notes" || view.kind === "label" || view.kind === "group" || view.kind === "shared") && n.archived && !terms.length) continue
+    if ((view.kind === "notes" || view.kind === "cards" || view.kind === "label" || view.kind === "group" || view.kind === "shared") && n.archived && !terms.length) continue
     if (view.kind === "reminders" && !n.reminderAt && !liveItems(n.items).some((i) => i.remindAt)) continue
+    if (view.kind === "cards" && !n.isCard) continue
     if (view.kind === "label" && !n.labels.includes(view.label)) continue
     if (view.kind === "group" && !n.groupIds.includes(view.groupId)) continue
     if (view.kind === "shared" && !(n.groupIds.length || n.sharedWith.length || (uid && n.ownerUid && n.ownerUid !== uid))) continue

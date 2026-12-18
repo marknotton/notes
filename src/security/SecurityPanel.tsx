@@ -80,7 +80,7 @@ export function SecurityPanel({ vault, signedIn, settings: s, update, dialogs }:
         <>
           <h3 className="settings__heading">Unlock with this device</h3>
           <Row label="Use Touch ID, Windows Hello or fingerprint" hint="Encrypted notes too, where the browser supports it. Only on this device">
-            <Toggle label="Unlock with this device" checked={!!vault.deviceFile} onChange={(v) => void toggleDevice(v)} />
+            <Toggle label="Unlock with fingerprint or face" checked={!!vault.deviceFile} onChange={(v) => void toggleDevice(v)} />
           </Row>
         </>
       )}

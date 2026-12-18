@@ -129,7 +129,7 @@ export class WrongSecret extends Error {}
 // ── Notes ──
 
 /** What gets encrypted. Everything else (colour, labels, pinned…) stays readable for sorting and sync */
-export const SECRET_FIELDS = ["title", "body", "items", "links"] as const
+export const SECRET_FIELDS = ["title", "body", "items", "links", "card"] as const
 type Secret = Pick<Note, typeof SECRET_FIELDS[number]>
 
 const noteKey = (raw: Uint8Array) => subtle().importKey("raw", buf(raw), "AES-GCM", false, ["encrypt", "decrypt"])
@@ -137,11 +137,11 @@ const noteAad = (id: string) => `note:${id}:v1`
 
 /** Encrypts a note's content. The result has no readable title, text or items */
 export async function sealNote(n: Note, raw: Uint8Array, keyId: string): Promise<Note> {
-  const secret: Secret = { title: n.title, body: n.body, items: n.items, links: n.links }
+  const secret: Secret = { title: n.title, body: n.body, items: n.items, links: n.links, card: n.card ?? null }
   const iv = random(12)
   const ct = new Uint8Array(await subtle().encrypt({ name: "AES-GCM", iv: buf(iv), additionalData: enc.encode(noteAad(n.id)) }, await noteKey(raw), enc.encode(JSON.stringify(secret))))
   const cipher: Cipher = { v: 1, iv: toB64(iv), ct: toB64(ct), keyId }
-  return { ...n, sensitivity: "encrypted", cipher, title: "", body: null, bodyText: "", items: [], links: [] }
+  return { ...n, sensitivity: "encrypted", cipher, title: "", body: null, bodyText: "", items: [], links: [], card: null }
 }
 
 /** Decrypts a sealed note. Throws if the key is wrong or the cipher was tampered with */
@@ -154,7 +154,7 @@ export async function openNote(n: Note, raw: Uint8Array): Promise<Note> {
     throw new WrongSecret("This note couldn't be decrypted. It may have been encrypted with a different key, or damaged")
   }
   const s = JSON.parse(plain) as Secret
-  return { ...n, title: s.title ?? "", body: s.body ?? null, bodyText: richToText(s.body ?? null), items: s.items ?? [], links: s.links ?? [] }
+  return { ...n, title: s.title ?? "", body: s.body ?? null, bodyText: richToText(s.body ?? null), items: s.items ?? [], links: s.links ?? [], card: s.card ?? null }
 }
 
 // ── PINs for locked notes (hiding only, on this device) ──

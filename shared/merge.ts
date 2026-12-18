@@ -20,7 +20,7 @@ import type { ChecklistItem, Note } from "./model"
 
 const SCALARS = [
   "type", "title", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "pinned", "archived", "trashedAt",
-  "deletedAt", "sensitivity", "reminderAt", "conflictOf"
+  "deletedAt", "sensitivity", "reminderAt", "conflictOf", "card", "isCard"
 ] as const
 
 const SETS = ["labels", "groupIds", "sharedWith"] as const
@@ -31,7 +31,7 @@ export interface MergeResult {
   bodyConflict: boolean
 }
 
-export const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+export const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 function mergeScalar<T>(base: T, local: T, remote: T): T {
   const lc = !same(base, local)

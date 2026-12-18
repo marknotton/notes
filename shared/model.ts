@@ -71,6 +71,30 @@ export interface LinkPreview {
 /** Display details for someone a note or group is shared with */
 export interface Person { name: string, email: string, photoURL: string | null }
 
+export type CardNetwork = "visa" | "mastercard" | "amex" | "maestro" | "other"
+
+/** A bank card kept on a note. Only ever stored inside an encrypted note */
+export interface CardDetails {
+  /** The name on the card */
+  holder: string
+  /** What you call this card ("Shopping"), shown on it */
+  nickname: string
+  /** The bank, shown big on the card ("monzo"). Optional */
+  issuer: string
+  number: string
+  /** MM/YY */
+  expiry: string
+  cvv: string
+  network: CardNetwork
+  /** One character or emoji in the top left */
+  icon: string
+  /** One of the themes in src/notes/cardThemes.ts */
+  theme: string
+  virtual: boolean
+}
+
+export const BLANK_CARD: CardDetails = { holder: "", nickname: "", issuer: "", number: "", expiry: "", cvv: "", network: "mastercard", icon: "", theme: "sunset", virtual: false }
+
 export interface Cipher { v: 1, iv: string, ct: string, keyId: string }
 
 export interface Note {
@@ -101,6 +125,10 @@ export interface Note {
   deletedAt: number | null
   sensitivity: Sensitivity
   cipher: Cipher | null
+  /** Bank card details. Present only on encrypted notes, where it is part of what is encrypted */
+  card?: CardDetails | null
+  /** Plain marker that this note is a bank card, so the Cards view can find encrypted ones. The details stay encrypted */
+  isCard?: boolean
   reminderAt: number | null
   attachments: Attachment[]
   links: LinkPreview[]
@@ -163,7 +191,7 @@ export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now(
 /** Fields a writer is allowed to change through content edits */
 export const CONTENT_FIELDS = [
   "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "labels",
-  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher",
+  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard",
   "reminderAt", "attachments", "links", "conflictOf"
 ] as const
 /** Fields only the owner may change */

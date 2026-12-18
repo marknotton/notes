@@ -18,7 +18,7 @@ import { registerDevice, unlockWithDevice, type DeviceFile } from "./device"
 // Locked notes: a PIN (or this device's fingerprint) shows them. That's
 // hiding, not encryption: anyone with the data could read them.
 
-type Plain = Pick<Note, "title" | "body" | "bodyText" | "items" | "links">
+type Plain = Pick<Note, "title" | "body" | "bodyText" | "items" | "links" | "card">
 
 export class Vault {
   private raw: Uint8Array | null = null
@@ -279,6 +279,7 @@ export class Vault {
       }
     }
     if (next.sensitivity !== "encrypted") {
+      if (next.card) throw new Error("Bank card details can only be kept in an encrypted note. Remove the card details first, or keep the note encrypted")
       const saved = await this.store.put({ ...next, cipher: null })
       return { note: saved, conflictCopy }
     }
@@ -296,4 +297,4 @@ export class Vault {
   }
 }
 
-const plainOf = (n: Note): Plain => ({ title: n.title, body: n.body, bodyText: n.bodyText, items: n.items, links: n.links })
+const plainOf = (n: Note): Plain => ({ title: n.title, body: n.body, bodyText: n.bodyText, items: n.items, links: n.links, card: n.card ?? null })

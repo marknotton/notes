@@ -86,6 +86,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const secs = useMemo(() => sections(shown, view, settings.groupBy, groupName), [shown, view, settings.groupBy, groupName])
   const counts = useMemo(() => ({
     notes: notes.filter((n) => !n.trashedAt && !n.archived).length,
+    cards: notes.filter((n) => n.isCard && !n.trashedAt && !n.archived).length,
     reminders: notes.filter((n) => !n.trashedAt && (n.reminderAt ?? 0) > Date.now()).length,
     archive: notes.filter((n) => n.archived && !n.trashedAt).length,
     trash: notes.filter((n) => n.trashedAt).length
@@ -165,7 +166,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     return () => window.removeEventListener("keydown", key)
   }, [editing, selected, startNew])
 
-  const viewTitle = view.kind === "notes" ? null : view.kind === "label" ? view.label : view.kind === "group" ? groupName(view.groupId) : { reminders: "Reminders", archive: "Archive", trash: "Bin", shared: "Shared with others" }[view.kind]
+  const viewTitle = view.kind === "notes" ? null : view.kind === "label" ? view.label : view.kind === "group" ? groupName(view.groupId) : { reminders: "Reminders", cards: "Cards", archive: "Archive", trash: "Bin", shared: "Shared with others" }[view.kind]
   const pictureDefaults: PictureDefaults = useMemo(() => ({ shape: settings.pictureShape, fit: settings.pictureFit, maxHeight: settings.pictureMaxHeight, cardWidth: settings.cardWidth }),
     [settings.pictureShape, settings.pictureFit, settings.pictureMaxHeight, settings.cardWidth])
   const filtering = filters.colour || filters.type || filters.hasAttachments || filters.hasLinks
