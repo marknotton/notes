@@ -9,7 +9,7 @@ import { sanitiseSettings, type AppSettings } from "../settings"
 import type { NoteStore } from "../store/noteStore"
 import { isProtected, unprotect } from "./container"
 import { backupExtensions } from "./extensions"
-import { readZip, ZipError, type ZipEntry } from "./zip"
+import { bytesOf, readZip, ZipError, type ZipEntry } from "./zip"
 
 // ── Reading a backup back in ──────────────────────────────────────────────────
 // Two steps. openBackup reads and checks the file and changes nothing.
@@ -37,16 +37,32 @@ export async function openBackup(source: Blob, password?: string, onProgress?: (
     if (!password) throw new NeedsPassword()
     zip = await unprotect(source, password, { onProgress })
   }
-  let entries: Map<string, ZipEntry>
-  try { entries = await readZip(zip) } catch (e) {
-    if (e instanceof ZipError) throw new BackupFormatError("This isn't a Notes backup, or the file is damaged")
-    throw e
-  }
-  const main = entries.get("backup.json")
-  if (!main) throw new BackupFormatError("This isn't a Notes backup: there's no backup.json inside")
+  let entries = new Map<string, ZipEntry>()
   let text: string
-  try { text = new TextDecoder().decode(await main.read()) } catch (e) { throw new BackupFormatError(`backup.json is damaged (${errorMessage(e)})`) }
+  const head = await bytesOf(zip.slice(0, 2))
+  if (head[0] === 0x50 && head[1] === 0x4b) {
+    // A zip: backup.json and a blobs/ folder
+    try { entries = await readZip(zip) } catch (e) {
+      if (e instanceof ZipError) throw new BackupFormatError("This isn't a Notes backup, or the file is damaged")
+      throw e
+    }
+    const main = entries.get("backup.json")
+    if (!main) throw new BackupFormatError("This isn't a Notes backup: there's no backup.json inside")
+    try { text = new TextDecoder().decode(await main.read()) } catch (e) { throw new BackupFormatError(`backup.json is damaged (${errorMessage(e)})`) }
+  } else {
+    // A single JSON file, with pictures inside it as base64
+    text = await zip.text()
+  }
   const file = parseBackup(text)
+  const inline = (file as unknown as { blobData?: Record<string, unknown> }).blobData
+  if (inline && typeof inline === "object") {
+    for (const [id, b64] of Object.entries(inline)) {
+      if (typeof b64 !== "string") continue
+      const decode = async () => { try { return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) } catch { throw new Error("the picture data is damaged") } }
+      entries.set(`blobs/${id}`, { name: `blobs/${id}`, size: Math.floor(b64.length * 0.75), read: decode })
+    }
+    delete (file as unknown as { blobData?: unknown }).blobData
+  }
   const damaged = new Set<string>()
   for (const r of file.notes) if (r.id !== r.note.id || await noteChecksum(r.note) !== r.sha256) damaged.add(r.id)
   const missingPictures = new Set(file.blobs.filter((b) => !entries.has(`blobs/${b.id}`)).map((b) => b.id))

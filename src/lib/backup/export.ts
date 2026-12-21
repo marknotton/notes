@@ -9,6 +9,13 @@ import { protect } from "./container"
 import { backupExtensions } from "./extensions"
 import { bytesOf, writeZip, type ZipInput } from "./zip"
 
+/** Base64 of bytes, in slices so a big picture doesn't overflow the call stack */
+export function bytesToB64(b: Uint8Array): string {
+  let out = ""
+  for (let i = 0; i < b.length; i += 0x8000) out += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000) as unknown as number[])
+  return btoa(out)
+}
+
 // ── Making a backup ───────────────────────────────────────────────────────────
 // Reads everything from this device's database (the source of truth): every
 // note, including the bin and the archive, with its pictures. Pictures that
@@ -22,6 +29,8 @@ export interface ExportOptions {
   settings: AppSettings | null
   /** Write encrypted notes as readable text instead of keeping them sealed. Needs the vault unlocked */
   readable: boolean
+  /** One .json with pictures inside it (default for people), or a zip with pictures as separate files */
+  format?: "json" | "zip"
   /** Wrap the whole file in a password */
   password?: string
   /** Gets a picture that isn't on this device from the server */
@@ -85,6 +94,8 @@ export async function createBackup(o: ExportOptions): Promise<ExportResult> {
   progress("Notes", live.length, live.length)
 
   // Pictures
+  const asJson = (o.format ?? "json") === "json"
+  const jsonPictures: [string, string][] = []
   const entries: ZipInput[] = []
   const blobs: BackupBlob[] = []
   const seen = new Set<string>()
@@ -112,7 +123,8 @@ export async function createBackup(o: ExportOptions): Promise<ExportResult> {
     }
     const bytes = await bytesOf(blob)
     blobs.push({ id: a.id, noteId, name: a.name, mime: a.mime, size: bytes.length, sha256: await sha256Bytes(bytes) })
-    entries.push({ name: `blobs/${a.id}`, data: new Blob([bytes], { type: a.mime }) })
+    if (asJson) jsonPictures.push([a.id, bytesToB64(bytes)])
+    else entries.push({ name: `blobs/${a.id}`, data: new Blob([bytes], { type: a.mime }) })
     bytesTotal += bytes.length
     await new Promise<void>((r) => setTimeout(r, 0))
   }
@@ -161,18 +173,27 @@ export async function createBackup(o: ExportOptions): Promise<ExportResult> {
   }
 
   progress("Packing", 0, 1)
-  const json = new TextEncoder().encode(JSON.stringify(file, null, 1))
-  const zip = await writeZip([{ name: "README.txt", data: new TextEncoder().encode(README) }, { name: "backup.json", data: json }, ...entries], { now })
-  let out: Blob = zip
-  if (o.password) out = await protect(zip, o.password, { rounds: o.rounds, onProgress: (d, t) => progress("Protecting", d, t) })
+  let out: Blob
+  if (asJson) {
+    // One file: the notes, then every picture as base64 text under "blobData"
+    const head = JSON.stringify(file, null, 1)
+    const parts: BlobPart[] = [head.slice(0, head.lastIndexOf("}")).trimEnd(), ',\n "blobData": {']
+    jsonPictures.forEach(([id, b64], i) => parts.push(`${i ? "," : ""}\n  ${JSON.stringify(id)}: "${b64}"`))
+    parts.push("\n }\n}\n")
+    out = new Blob(parts, { type: "application/json" })
+  } else {
+    const json = new TextEncoder().encode(JSON.stringify(file, null, 1))
+    out = await writeZip([{ name: "README.txt", data: new TextEncoder().encode(README) }, { name: "backup.json", data: json }, ...entries], { now })
+  }
+  if (o.password) out = await protect(out, o.password, { rounds: o.rounds, onProgress: (d, t) => progress("Protecting", d, t) })
   progress("Packing", 1, 1)
 
   await store.setMeta("lastBackup", { at: file.exportedAt, notes: live.length, pictures: blobs.length, problems: problems.length })
   const protectedWithPassword = !!o.password
   return {
     blob: out,
-    filename: `notes-backup-${stamp(now)}.${protectedWithPassword ? "notesbackup" : "zip"}`,
-    mime: protectedWithPassword ? "application/octet-stream" : "application/zip",
+    filename: `notes-backup-${stamp(now)}.${protectedWithPassword ? "notesbackup" : asJson ? "json" : "zip"}`,
+    mime: protectedWithPassword ? "application/octet-stream" : asJson ? "application/json" : "application/zip",
     file, protectedWithPassword
   }
 }

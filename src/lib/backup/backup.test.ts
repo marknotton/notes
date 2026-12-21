@@ -88,7 +88,7 @@ describe("export and import", () => {
   it("round-trips every note, label, field and picture into an empty device, and again does nothing", async () => {
     const src = await fresh()
     const notes = await seed(src)
-    const out = await createBackup({ store: src, vault: null, groups: [{ id: "g", name: "Family" }], settings: { ...DEFAULT_SETTINGS, accent: "#112233" }, readable: false })
+    const out = await createBackup({ store: src, vault: null, groups: [{ id: "g", name: "Family" }], settings: { ...DEFAULT_SETTINGS, accent: "#112233" }, readable: false, format: "zip" })
     expect(out.file.counts).toMatchObject({ notes: 5, trashed: 1, archived: 1, pictures: 1, labels: 3, locked: 1, skippedDeletedMarkers: 0 })
     expect(out.file.problems).toEqual([])
     expect(out.filename).toMatch(/^notes-backup-\d{4}-\d\d-\d\d-\d{4}\.zip$/)
@@ -204,7 +204,7 @@ describe("export and import", () => {
     const src = await fresh()
     await src.create({ title: "Fine" })
     await src.create({ title: "Tampered" })
-    const out = await createBackup({ store: src, vault: null, groups: [], settings: null, readable: false })
+    const out = await createBackup({ store: src, vault: null, groups: [], settings: null, readable: false, format: "zip" })
     const entries = await readZip(out.blob)
     const json = JSON.parse(new TextDecoder().decode(await entries.get("backup.json")!.read()))
     json.notes.find((x: { note: Note }) => x.note.title === "Tampered").note.title = "Edited by hand"
@@ -234,6 +234,49 @@ describe("export and import", () => {
     await expect(openBackup(out.blob)).rejects.toBeInstanceOf(NeedsPassword)
     await expect(openBackup(out.blob, "wrong")).rejects.toBeInstanceOf(WrongPassword)
     expect((await openBackup(out.blob, "hunter22 hunter22")).file.notes[0].note.title).toBe("Private-ish")
+  })
+})
+
+describe("single JSON file", () => {
+  it("is the default, is plain readable JSON, and round-trips notes and pictures", async () => {
+    const src = await fresh()
+    const notes = await seed(src)
+    const out = await createBackup({ store: src, vault: null, groups: [], settings: null, readable: false })
+    expect(out.filename).toMatch(/\.json$/)
+    const raw = await text(out.blob)
+    const parsed = JSON.parse(raw)
+    expect(parsed.format).toBe("notes-backup")
+    expect(parsed.blobData.pic1).toBe(btoa("hello"))
+    expect(parsed.notes).toHaveLength(5)
+    const dest = await fresh("u2")
+    const opened = await openBackup(out.blob)
+    expect(opened.damaged.size).toBe(0)
+    const r = await applyImport({ store: dest, vault: null, opened, mode: "merge", includeSettings: false })
+    expect(r).toMatchObject({ added: 5, picturesRestored: 1, problems: [] })
+    expect(dest.get(notes.a.id)!.title).toBe("Shopping")
+    expect(await text((await dest.db.get("blobs", "pic1"))!.blob)).toBe("hello")
+    expect(await applyImport({ store: dest, vault: null, opened: await openBackup(out.blob), mode: "merge", includeSettings: false })).toMatchObject({ added: 0, unchanged: 5 })
+  })
+
+  it("can be password protected, and a damaged picture is reported, not imported", async () => {
+    const src = await fresh()
+    await src.create({ title: "P", attachments: [{ id: "pic1", name: "a.png", mime: "image/png", size: 5, path: null }] })
+    await src.db.put("blobs", { id: "pic1", noteId: "x", blob: png("hello"), name: "a.png", mime: "image/png", queuedAt: 1 })
+    const out = await createBackup({ store: src, vault: null, groups: [], settings: null, readable: false, password: "long enough pw", rounds: 1000 })
+    expect(out.filename).toMatch(/\.notesbackup$/)
+    expect(await text(out.blob)).not.toContain("blobData")
+    const ok = await openBackup(out.blob, "long enough pw")
+    expect(ok.entries.has("blobs/pic1")).toBe(true)
+    const plain = await createBackup({ store: src, vault: null, groups: [], settings: null, readable: false })
+    const bad = new Blob([(await text(plain.blob)).replace(btoa("hello"), btoa("jello"))])
+    const dest = await fresh()
+    const r = await applyImport({ store: dest, vault: null, opened: await openBackup(bad), mode: "merge", includeSettings: false })
+    expect(r.added).toBe(1)
+    expect(r.problems[0].message).toMatch(/damaged/)
+  })
+
+  it("rejects text that isn't a backup", async () => {
+    await expect(openBackup(new Blob(["{\"hello\":1}"]))).rejects.toThrow(/isn't a Notes backup/)
   })
 })
 
@@ -276,7 +319,7 @@ describe("encrypted notes", () => {
 
   it("keeps encrypted notes sealed by default: no readable text in the file, and they come back unchanged", async () => {
     const { store, vault } = await withSecret()
-    const out = await createBackup({ store, vault, groups: [], settings: null, readable: false })
+    const out = await createBackup({ store, vault, groups: [], settings: null, readable: false, format: "zip" })
     const json = await text((await readZip(out.blob)).get("backup.json") ? new Blob([await (await readZip(out.blob)).get("backup.json")!.read()]) : out.blob)
     expect(json).not.toContain("4111111111111111")
     expect(json).not.toContain("pin is hidden")

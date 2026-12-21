@@ -61,6 +61,7 @@ export function BackupPanel({ store, vault, signedIn, groups, settings, update, 
   // ── Export ──
   const [readable, setReadable] = useState(false)
   const [protectIt, setProtectIt] = useState(false)
+  const [format, setFormat] = useState<"json" | "zip">("json")
   const [password, setPassword] = useState("")
   const [again, setAgain] = useState("")
   const [busy, setBusy] = useState<string | null>(null)
@@ -71,10 +72,13 @@ export function BackupPanel({ store, vault, signedIn, groups, settings, update, 
   const progress = (phase: string, done: number, total: number) => { setBusy(phase); setPct(total ? Math.round((done / total) * 100) : null) }
   const fetchRemote = store.syncs ? (path: string) => getBlob(ref(firebase().storage, path)) : undefined
 
+  // About how big the file will be: base64 makes pictures a third bigger inside one JSON file
+  const pictureBytes = store.getSnapshot().reduce((n, x) => n + x.attachments.reduce((m, a) => m + (a.size || 0), 0), 0)
+  const estimate = format === "json" ? Math.round(pictureBytes * 4 / 3) + counts.notes * 3000 : pictureBytes + counts.notes * 3000
   const passwordOk = !protectIt || (password.length >= MIN_PASSWORD && password === again)
 
   const runExport = async (opts: { readable: boolean, password?: string }): Promise<ExportResult | null> => {
-    const r = await createBackup({ store, vault, groups, settings, readable: opts.readable, password: opts.password, fetchRemote, onProgress: progress })
+    const r = await createBackup({ store, vault, groups, settings, format, readable: opts.readable, password: opts.password, fetchRemote, onProgress: progress })
     const how = await saveFile(r.blob, r.filename, r.mime)
     if (how === "cancelled") return null
     await refresh()
@@ -195,6 +199,17 @@ export function BackupPanel({ store, vault, signedIn, groups, settings, update, 
         <Row label="Last backed up" hint={last ? `${plural(last.notes, "note")} and ${plural(last.pictures, "picture")}${last.problems ? `, ${plural(last.problems, "problem")}` : ""}` : `You have ${plural(counts.notes, "note")} that aren't in a backup yet`}>
           <span className={last ? "text-3" : "backup__warn"}>{last ? when(last.at) : "Never"}</span>
         </Row>
+        <Row label="Pictures" hint="Your notes' text and settings are saved in the file. The picture files are kept separately from the text on this device, so they have to go in the backup too, or the pictures would be missing after a restore">
+          <div className="segmented">
+            <button aria-pressed={format === "json"} onClick={() => setFormat("json")}>One JSON file</button>
+            <button aria-pressed={format === "zip"} onClick={() => setFormat("zip")}>Pictures as separate files</button>
+          </div>
+        </Row>
+        <p className="text-3">{format === "json"
+          ? "One .json file with everything, pictures included as text. Simple to keep and to read, but pictures make it about a third bigger."
+          : "A .zip with your notes as JSON and each picture as its own file. Smaller and faster for big libraries."}
+          {" "}Estimated size: about {mb(estimate)}.</p>
+        {format === "json" && estimate > 50 * 1048576 && <p className="backup__warn">That's a big JSON file and can be slow to make and open. "Pictures as separate files" is smaller and faster.</p>}
         <Row label="Protect the file with a password" hint="Locks the whole file. You'll need the password to restore it, and it can't be recovered">
           <Toggle label="Protect the file with a password" checked={protectIt} onChange={setProtectIt} />
         </Row>
@@ -228,7 +243,7 @@ export function BackupPanel({ store, vault, signedIn, groups, settings, update, 
         <span className="panel__label">Restore</span>
         <p className="text-3">Choose a backup file made by Notes. You'll see what it would do before anything changes.</p>
         <div className="row">
-          <input ref={picker} type="file" hidden accept=".zip,.notesbackup,application/zip,application/octet-stream" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = "" }} />
+          <input ref={picker} type="file" hidden accept=".json,.zip,.notesbackup,application/json,application/zip,application/octet-stream" onChange={(e) => { choose(e.target.files?.[0]); e.target.value = "" }} />
           <button className="btn btn--secondary" disabled={!!busy} onClick={() => picker.current?.click()}><IconUpload /> Choose a backup file…</button>
           {picked && !busy && <span className="text-3">{picked.name}</span>}
           {busy && !exported && <ProgressBar label={busy} pct={pct} />}
