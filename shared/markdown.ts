@@ -1,4 +1,5 @@
 import type { RichNode } from "./model"
+import { richToMarkdown } from "./text"
 
 // ── Markdown → rich text ──────────────────────────────────────────────────────
 // A small parser for the Markdown people actually paste into notes: headings,
@@ -15,6 +16,8 @@ const INLINE: { re: RegExp, make: (m: RegExpExecArray, marks: Mark[]) => RichNod
   { re: /`([^`]+)`/, make: (m, marks) => text(m[1], [...marks, { type: "code" }]) },
   { re: /\[([^\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/, make: (m, marks) => inline(m[1], [...marks, { type: "link", attrs: { href: m[2] } }]) },
   { re: /\*\*(?=\S)(.+?)(?<=\S)\*\*|__(?=\S)(.+?)(?<=\S)__/, make: (m, marks) => inline(m[1] ?? m[2], [...marks, { type: "bold" }]) },
+  { re: /<u>(.+?)<\/u>/, make: (m, marks) => inline(m[1], [...marks, { type: "underline" }]) },
+  { re: /<span data-size="(small|large|huge)">(.+?)<\/span>/, make: (m, marks) => inline(m[2], [...marks, { type: "textSize", attrs: { size: m[1] } }]) },
   { re: /~~(?=\S)(.+?)(?<=\S)~~/, make: (m, marks) => inline(m[1], [...marks, { type: "strike" }]) },
   { re: /\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?!\*)|(?<![A-Za-z0-9_])_(?=[^\s_])(.+?)(?<=[^\s_])_(?![A-Za-z0-9_])/, make: (m, marks) => inline(m[1] ?? m[2], [...marks, { type: "italic" }]) },
   { re: /https?:\/\/[^\s<>]*[^\s<>.,;:!?)"'\]]/, make: (m, marks) => text(m[0], [...marks, { type: "link", attrs: { href: m[0] } }]) }
@@ -181,4 +184,16 @@ export function looksLikeMarkdown(t: string): boolean {
   if (lines.some((l) => HEADING.test(l) || FENCE.test(l) || (LIST.test(l) && !RULE.test(l)) || QUOTE.test(l) || /^\s{0,3}(---+|\*\*\*+|___+)\s*$/.test(l))) return true
   const inlineHits = [/\*\*[^*\n]+\*\*/g, /(?<![A-Za-z0-9])__[^_\n]+__/g, /\[[^\]\n]+\]\(https?:[^)\s]+\)/g, /`[^`\n]+`/g, /~~[^~\n]+~~/g].reduce((n, re) => n + (t.match(re)?.length ?? 0), 0)
   return inlineHits >= 2 || (inlineHits >= 1 && t.trim().includes("\n"))
+}
+
+/** A note whose body is Markdown that never got converted: every block is a plain, unformatted paragraph, yet the lines use Markdown syntax.
+ *  Typing the syntax in the editor makes real headings and lists, so this only happens when Markdown was saved as text. Returns the formatted body, or null */
+export function repairRawMarkdown(body: RichNode | null | undefined): RichNode | null {
+  if (!body?.content?.length) return null
+  const plain = (n: RichNode): boolean => n.type === "paragraph" && (n.content ?? []).every((c) => c.type === "hardBreak" || (c.type === "text" && !c.marks?.length))
+  if (!body.content.every(plain)) return null
+  const md = richToMarkdown(body)
+  if (!looksLikeMarkdown(md)) return null
+  const fixed = markdownToRich(md)
+  return fixed.content?.some((n) => n.type !== "paragraph") || JSON.stringify(fixed) !== JSON.stringify(body) ? fixed : null
 }

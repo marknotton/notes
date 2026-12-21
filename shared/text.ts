@@ -32,6 +32,8 @@ function inline(nodes: RichNode[] | undefined): string {
       if (m.type === "bold") t = `**${t}**`
       else if (m.type === "italic") t = `*${t}*`
       else if (m.type === "strike") t = `~~${t}~~`
+      else if (m.type === "underline") t = `<u>${t}</u>`
+      else if (m.type === "textSize" && m.attrs?.size && m.attrs.size !== "normal") t = `<span data-size="${String(m.attrs.size)}">${t}</span>`
       else if (m.type === "code") t = `\`${t}\``
       else if (m.type === "link") t = `[${t}](${String(m.attrs?.href ?? "")})`
     }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { looksLikeMarkdown, markdownToRich } from "./markdown"
+import { looksLikeMarkdown, markdownToRich, repairRawMarkdown } from "./markdown"
 import { richToMarkdown, richToText, tidyCopy } from "./text"
 
 const roundTrip = (md: string) => richToMarkdown(markdownToRich(md))
@@ -104,5 +104,50 @@ describe("structure", () => {
   it("lists only H1 and H2 headings", () => {
     const h = headingsOf(markdownToRich("# One\n\ntext\n\n## Two\n\n### Three"))
     expect(h).toEqual([{ level: 1, text: "One" }, { level: 2, text: "Two" }])
+  })
+})
+
+describe("text sizes and underline", () => {
+  it("survive a trip through Markdown", () => {
+    const doc = { type: "doc", content: [
+      { type: "paragraph", content: [
+        { type: "text", text: "big", marks: [{ type: "textSize", attrs: { size: "huge" } }] },
+        { type: "text", text: " and " },
+        { type: "text", text: "under", marks: [{ type: "underline" }] },
+        { type: "text", text: "both", marks: [{ type: "bold" }, { type: "textSize", attrs: { size: "small" } }] }
+      ] }
+    ] }
+    const md = richToMarkdown(doc as never)
+    expect(md).toContain('<span data-size="huge">big</span>')
+    const kids = markdownToRich(md).content![0].content!
+    expect(kids.find((n) => n.text === "big")?.marks).toEqual([{ type: "textSize", attrs: { size: "huge" } }])
+    expect(kids.find((n) => n.text === "under")?.marks).toEqual([{ type: "underline" }])
+    expect(kids.find((n) => n.text === "both")?.marks?.map((m) => m.type).sort()).toEqual(["bold", "textSize"])
+  })
+})
+
+describe("whole notes through Markdown", () => {
+  it("keeps pictures, dividers, checklists and headings in order", () => {
+    const md = "# Title\n\n![Car](attachment:abc-1 \"w=50 a=left\")\n\n---\n\n- [x] done\n- [ ] todo\n\nEnd"
+    const doc = markdownToRich(md)
+    expect(doc.content!.map((n) => n.type)).toEqual(["heading", "noteImage", "horizontalRule", "taskList", "paragraph"])
+    expect(richToMarkdown(doc)).toBe(md)
+  })
+})
+
+describe("repairing Markdown saved as plain text", () => {
+  const raw = (lines: string[]) => ({ type: "doc", content: lines.map((l) => (l ? { type: "paragraph", content: [{ type: "text", text: l }] } : { type: "paragraph" })) }) as never
+  it("formats paragraphs that are really Markdown", () => {
+    const fixed = repairRawMarkdown(raw(["# Heading", "", "Some **bold** text", "- one", "- two", "---", "end"]))!
+    expect(fixed.content!.map((n) => n.type)).toEqual(["heading", "paragraph", "bulletList", "horizontalRule", "paragraph"])
+  })
+  it("leaves ordinary text, formatted notes and empty notes alone", () => {
+    expect(repairRawMarkdown(raw(["Pick up milk", "and bread"]))).toBeNull()
+    expect(repairRawMarkdown(markdownToRich("# Real heading\n\n- real list"))).toBeNull()
+    expect(repairRawMarkdown(null)).toBeNull()
+  })
+  it("leaves a note with any formatting alone", () => {
+    const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "# not a heading", marks: [{ type: "bold" }] }] }] } as never
+    expect(repairRawMarkdown(doc)).toBeNull()
   })
 })

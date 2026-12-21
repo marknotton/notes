@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { contentDiffers, same } from "../../shared/merge"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
+import { repairRawMarkdown } from "../../shared/markdown"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
 import { IconArchive, IconCard, IconBell, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
@@ -80,6 +81,8 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
   const [showSettings, setShowSettings] = useState(false)
   const saving = useRef<Promise<void> | null>(null)
   const persisted = useRef(!isNew)
+  // A body that is Markdown saved as plain text (from before Markdown edits were always converted): offer to format it
+  const [rawFix, setRawFix] = useState<RichNode | null>(() => (note.type === "text" && note.sensitivity !== "encrypted" ? repairRawMarkdown(note.body) : null))
 
   const dirty = useMemo(() => contentDiffers(original, draft), [original, draft])
   useEffect(() => { onDirty(dirty) }, [dirty, onDirty])
@@ -390,6 +393,13 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           <div className="banner editor__banner"><IconAlert /> <span>This is a conflict copy: the text couldn't be merged automatically. Compare it with the original, keep what you need, then delete this copy.</span></div>
         )}
         {error && <div className="banner banner--error editor__banner"><IconAlert /> <span>Couldn't save on this device: {error}</span> <button className="btn btn--sm btn--secondary" onClick={() => void save()}>Try again</button></div>}
+
+        {rawFix && (
+          <div className="banner editor__banner"><IconAlert /> <span>This note looks like Markdown that was never formatted.</span>
+            <button className="btn btn--sm btn--secondary" onClick={() => { set({ body: rawFix, bodyText: richToText(rawFix) }); setRawFix(null) }}>Format it</button>
+            <button className="btn btn--sm btn--ghost" onClick={() => setRawFix(null)}>Leave as it is</button>
+          </div>
+        )}
 
         {!phone && pictures}
 
