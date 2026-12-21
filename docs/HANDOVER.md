@@ -48,6 +48,7 @@ docs/                                     SYNC, SECURITY, API, home-assistant, A
 shared/                                   code shared by app and functions (pure TS, tested)
   model.ts      Note type, CONTENT_FIELDS, newNote, CardDetails/BLANK_CARD, featuredPictures, picture types
   merge.ts      3-way merge: SCALARS (incl. card, isCard, outline), SETS, items, attachments, body; contentDiffers; `same` (undefined==null)
+  embeds.ts     Notes inside notes: what can be included, cycle/depth rules, expansion for copy (parses/writes ![Title](note:ID))
   markdown.ts   Markdown -> Tiptap JSON (also parses ![alt](attachment:ID "w=50 a=right") -> noteImage)
   text.ts       richToText, richToMarkdown, tidyCopy, noteToClipboard, noteToMarkdown, search scoring
   structure.ts  dashesToRules (3+ dash paragraph -> horizontalRule), isDashLine, headingsOf (H1/H2 for outline)
@@ -84,6 +85,8 @@ Added this session (all optional, in `CONTENT_FIELDS` and merge `SCALARS`): `pic
 `Attachment`: `id,name,mime,size,path,width?,height?,frame?,frameOpen?,inline?`. `frame/frameOpen` = {x,y (% of picture), zoom, rotate}. `inline: true` = a picture placed inside the text (not the card's featured picture). `featuredPictures(n)` = attachments where !inline. A card has ONE featured picture; others are inline.
 
 `CardDetails`: `holder, nickname, issuer, number (digits), expiry "MM/YY", cvv, network (visa|mastercard|amex|maestro|other), icon, theme (cardThemes.ts id), virtual`.
+
+Included notes: Tiptap node `noteEmbed` {noteId, title (snapshot, only for placeholders and exports), showTitle}. Stored by reference, drawn live by src/notes/NoteEmbed.tsx. Read-only in the host with an Open note jump. Locked, encrypted and bank card notes are never includable (placeholder); cycles stop at the first repeat, depth limit 3; search indexes only the host's own text. Note field `outlineTitle` is the name a note goes by in another note's outline sidebar.
 
 Rich text extras: Tiptap node `noteImage` {attachmentId, alt, width 10-100, align left|center|right}; mark `textSize` {size small|large|huge}; `linkCard` via editorExtensions registry.
 

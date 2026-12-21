@@ -80,7 +80,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
 
       {hidden ? <HiddenPreview n={n} /> : n.type === "checklist" ? (
         <>
-        {n.bodyText && <RichPreview doc={n.body} maxBlocks={3} pictures={n.attachments} />}
+        {n.bodyText && <RichPreview doc={n.body} maxBlocks={3} pictures={n.attachments} hostId={n.id} />}
         <ul className="card__checks">
           {open.slice(0, 8).map((i) => (
             <li key={i.id} style={{ "--indent": i.indent } as React.CSSProperties}>
@@ -93,7 +93,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
         </ul>
         </>
       ) : (
-        <RichPreview doc={n.body} pictures={n.attachments} />
+        <RichPreview doc={n.body} pictures={n.attachments} hostId={n.id} />
       )}
 
       {!hidden && n.links.slice(0, 1).map((l) => <LinkPreviewCard key={l.url} link={l} compact />)}

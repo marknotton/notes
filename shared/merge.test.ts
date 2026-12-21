@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { mergeNotes, mergeItems, mergeSet } from "./merge"
 import { newNote, type ChecklistItem, type Note } from "./model"
+import { embedNode } from "./embeds"
 import { noteToMarkdown, richToText, searchScore, searchTerms, textToRich } from "./text"
 
 const base = (p: Partial<Note> = {}) => newNote("n1", { rev: 3, ...p }, 0)
@@ -18,6 +19,13 @@ describe("mergeNotes", () => {
     expect(bodyConflict).toBe(false)
   })
 
+  it("merges the sidebar heading like any other field", () => {
+    const b = base({ title: "Engine" })
+    const { merged } = mergeNotes(b, { ...b, outlineTitle: "Under the bonnet" }, { ...b, title: "Engine bay" })
+    expect(merged.outlineTitle).toBe("Under the bonnet")
+    expect(merged.title).toBe("Engine bay")
+  })
+
   it("lets the write being applied win when both change the same field", () => {
     const b = base({ title: "A" })
     const { merged } = mergeNotes(b, { ...b, title: "Local" }, { ...b, title: "Remote" })
@@ -31,6 +39,19 @@ describe("mergeNotes", () => {
     const { merged, bodyConflict } = mergeNotes(b, l, r)
     expect(bodyConflict).toBe(true)
     expect(merged.bodyText).toBe("remote")
+  })
+
+  it("treats an included note as part of the body: one side adding it merges, both editing the body conflicts", () => {
+    const b = base({ body: textToRich("Car"), bodyText: "Car" })
+    const withEmbed = { type: "doc", content: [...(b.body!.content ?? []), embedNode("engine", "Engine")] }
+    const added = { ...b, body: withEmbed, bodyText: richToText(withEmbed) }
+    const onlyLocal = mergeNotes(b, added, { ...b, title: "Car notes" })
+    expect(onlyLocal.bodyConflict).toBe(false)
+    expect(onlyLocal.merged.body).toEqual(withEmbed)
+    expect(onlyLocal.merged.title).toBe("Car notes")
+    const both = mergeNotes(b, added, { ...b, body: textToRich("Car, edited elsewhere"), bodyText: "Car, edited elsewhere" })
+    expect(both.bodyConflict).toBe(true)
+    expect(both.merged.body).toEqual(textToRich("Car, edited elsewhere"))
   })
 
   it("isn't a conflict when both made the same body edit", () => {

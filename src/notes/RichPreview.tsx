@@ -2,15 +2,19 @@ import type { ReactNode } from "react"
 import type { Attachment, RichNode } from "../../shared/model"
 import { InlinePicture } from "./NoteImage"
 import { dashesToRules } from "../../shared/structure"
+import { embedRef } from "../../shared/embeds"
+import { EmbedTrail, IncludedNote } from "./NoteEmbed"
 
 // ── Read-only rich text for cards ─────────────────────────────────────────────
 // Turns Tiptap JSON into plain React elements (text is escaped by React).
 // Stops after `maxBlocks` top-level blocks to keep cards light.
 
-export function RichPreview({ doc: raw, maxBlocks = 12, pictures = [] }: { doc: RichNode | null, maxBlocks?: number, pictures?: Attachment[] }) {
+export function RichPreview({ doc: raw, maxBlocks = 12, pictures = [], hostId }: { doc: RichNode | null, maxBlocks?: number, pictures?: Attachment[], hostId?: string }) {
   const doc = dashesToRules(raw) ?? null
   if (!doc?.content?.length) return null
-  return <div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i, pictures))}</div>
+  const view = <div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i, pictures))}</div>
+  // The note this text belongs to, so a note that includes itself is stopped
+  return hostId ? <EmbedTrail.Provider value={[hostId]}>{view}</EmbedTrail.Provider> : view
 }
 
 function block(n: RichNode, key: number | string, pictures: Attachment[]): ReactNode {
@@ -27,6 +31,7 @@ function block(n: RichNode, key: number | string, pictures: Attachment[]): React
     case "codeBlock": return <pre key={key}><code>{inline(n.content)}</code></pre>
     case "horizontalRule": return <hr key={key} />
     case "noteImage": return <div key={key} className={`noteimg-wrap noteimg-wrap--preview noteimg-wrap--${String(n.attrs?.align ?? "center")}`}><InlinePicture att={pictures.find((a) => a.id === n.attrs?.attachmentId)} width={Number(n.attrs?.width ?? 100)} align={String(n.attrs?.align ?? "center")} alt={String(n.attrs?.alt ?? "")} /></div>
+    case "noteEmbed": { const r = embedRef(n); return <IncludedNote key={key} noteId={r.noteId} snapshot={r.title} showTitle={r.showTitle} /> }
     case "linkCard": return <p key={key} className="rich__linkline">🔗 {String(n.attrs?.title || n.attrs?.url || "")}</p>
     default: return n.content ? <div key={key}>{kids()}</div> : null
   }

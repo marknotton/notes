@@ -102,7 +102,7 @@ Changes made in the apps are visible through the API straight away. Each server 
 }
 ```
 
-- `content` is the body of a text note, as Markdown (default), plain text (`format=text`) or the editor's JSON (`format=tiptap`).
+- `content` is the body of a text note, as Markdown (default), plain text (`format=text`) or the editor's JSON (`format=tiptap`). A note can include other notes: in JSON that is a `noteEmbed` block with the included note's `noteId`; in Markdown it is `![Title](note:NOTE_ID)` on its own line. The API returns these as references only, never the included note's text, so read the other note by id if you need it.
 - In lists (`fields=summary`, the default) you get a `snippet`, `itemsDone` and `itemsTotal` instead of `content`, `items`, `links`, `asMarkdown` and `asText`.
 - **Encrypted notes** are encrypted on your devices and the server can't read them: they come back with `encrypted: true`, `title: null` and no content, and their content can't be changed through the API.
 - **Locked notes** (`sensitivity: "locked"`) are hidden in the app behind a PIN but aren't encrypted, so the API can read them. They're left out of `/context` unless you ask for them.

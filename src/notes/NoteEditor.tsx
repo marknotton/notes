@@ -27,6 +27,8 @@ import { CardPanel } from "./CardPanel"
 import { NoteSettings } from "./NoteSettings"
 import { noteLink, noteLinkPath, noteReference } from "../lib/noteLink"
 import { Outline } from "./Outline"
+import { EmbedOpen, EmbedTrail, NotePicker } from "./NoteEmbed"
+import { embedNode, expandNote, includedIds } from "../../shared/embeds"
 
 // ── The note editor ───────────────────────────────────────────────────────────
 // Edits a draft copy. Save (⌘S) writes it to this device straight away; sync
@@ -57,12 +59,16 @@ interface Props {
   saveNote?: (original: Note | null, draft: Note) => Promise<{ note: Note, conflictCopy: Note | null }>
   onLock?: (fn: () => Promise<void> | void) => () => void
   groupNames: (ids: string[]) => string[]
+  /** Opens another note (an included note's "Open note" link). The editor saves and closes this one first */
+  onOpenNote?: (id: string) => void
+  /** A new master note: ask which notes to include as soon as it opens */
+  pickOnOpen?: boolean
 }
 
 /** Set while we step back ourselves, so that popstate isn't read as the user pressing Back */
 let skipPop = false
 
-export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, groupNames }: Props) {
+export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, groupNames, onOpenNote, pickOnOpen }: Props) {
   const [original, setOriginal] = useState(note)
   const [draft, setDraft] = useState(note)
   const [state, setState] = useState<SaveState>("idle")
@@ -163,7 +169,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
 
   useEffect(() => { if (dirty && state !== "saving") setState("dirty") }, [dirty]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const close = useCallback(async () => {
+  const close = useCallback(async (then?: () => void) => {
     // Pictures taken out of the text are dropped from the note now, not while editing, so undo can bring them back
     const used = new Set<string>()
     const walk = (n: RichNode | null | undefined) => { if (!n) return; if (n.type === "noteImage") used.add(String(n.attrs?.attachmentId)); n.content?.forEach(walk) }
@@ -180,9 +186,11 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
       }
     }
     onClose()
+    then?.()
   }, [dirty, autosave, save, dialogs, onClose])
 
   // The browser's Back (or a swipe back on a phone) closes the note instead of leaving the app
+  const jump = useCallback((id: string) => { if (onOpenNote) void close(() => onOpenNote(id)) }, [close, onOpenNote])
   const closeRef = useRef(close); closeRef.current = close
   useEffect(() => {
     let mounted = true
@@ -205,6 +213,19 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
       }
     }
   }, [])
+
+  // Choosing notes to include
+  const [picker, setPicker] = useState<null | { resolve: (v: { id: string, title: string }[]) => void }>(null)
+  const pickNotes = useCallback(() => new Promise<{ id: string, title: string }[]>((resolve) => setPicker({ resolve })), [])
+  const includeAtEnd = useCallback(async () => {
+    const picked = await pickNotes()
+    if (!picked.length) return
+    const body = draftRef.current.body ?? { type: "doc", content: [] }
+    const content = (body.content ?? []).filter((n, _i, all) => !(all.length === 1 && n.type === "paragraph" && !n.content?.length))
+    const next = { ...body, content: [...content, ...picked.map((p) => embedNode(p.id, p.title))] }
+    set({ body: next, bodyText: richToText(next) })
+  }, [pickNotes, set])
+  useEffect(() => { if (pickOnOpen) void includeAtEnd() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Locking (by hand, idle or in the background) saves an open sensitive note and closes it
   const sensitive = draft.sensitivity !== "none" || original.sensitivity !== "none"
@@ -351,6 +372,8 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
 
   return (
     <InlinePictures.Provider value={draft.attachments}>
+    <EmbedTrail.Provider value={[draft.id]}>
+    <EmbedOpen.Provider value={onOpenNote ? jump : null}>
     <div className="modal-backdrop editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) void close() }}>
       <div className={`editor${draft.colour !== "default" ? " editor--coloured" : ""}`} role="dialog" aria-modal="true" aria-label="Edit note"
         style={{ ...colourStyle(draft.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
@@ -382,7 +405,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         )}
 
         <div className={`editor__split${draft.outline ? " has-outline" : ""}`}>
-        {draft.outline && <Outline body={draft.body} />}
+        {draft.outline && <Outline body={draft.body} store={store} hostId={draft.id} />}
         <div className="editor__body">
           {phone && pictures}
           {draft.type === "checklist" && (
@@ -392,7 +415,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           )}
           {draft.type === "checklist"
             ? <Checklist items={draft.items} onChange={(items) => set({ items })} onPickReminder={pickReminder} />
-            : <RichEditor value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} autoFocus={false} promptForLink={promptForLink} onImages={draft.sensitivity === "encrypted" ? undefined : addInline}
+            : <RichEditor value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} autoFocus={false} promptForLink={promptForLink} onImages={draft.sensitivity === "encrypted" ? undefined : addInline} onIncludeNotes={pickNotes}
                 editorRef={editorHooks.setEditor} />}
           {draft.links.length > 0 && (
             <div className="editor__links">
@@ -456,11 +479,12 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
               if (await dialogs.confirm({ title: "Remove the card details?", body: "The card, its number and its code are removed from this note. The rest of the note stays.", confirmLabel: "Remove", danger: true })) set({ card: null, isCard: false })
             },
             toggleChecklist: (on) => (on ? toChecklist() : toText()),
-            copyText: () => void copyText(noteToClipboard(draftRef.current)).then(() => toast("Copied")),
+            includeNotes: draftRef.current.type === "text" ? () => { setShowSettings(false); void includeAtEnd() } : undefined,
+            copyText: () => void copyText(noteToClipboard(expandNote(draftRef.current, store.get.bind(store)))).then(() => toast("Copied")),
             copyId: () => void copyText(draftRef.current.id).then(() => toast("Note ID copied")),
             copyLink: () => void copyText(noteLink(draftRef.current.id)).then(() => toast("Link copied")),
             copyReference: () => void copyText(noteReference(draftRef.current)).then(() => toast("Details copied")),
-            copyMarkdown: () => void copyText(tidyCopy(noteToMarkdown(draftRef.current))).then(() => toast("Copied as Markdown")),
+            copyMarkdown: () => void copyText(tidyCopy(noteToMarkdown(expandNote(draftRef.current, store.get.bind(store))))).then(() => toast("Copied as Markdown")),
             duplicate: async () => {
               const { id: _id, ...rest } = draftRef.current
               await store.create({ ...rest, title: rest.title ? `${rest.title} (copy)` : "", rev: 0, recentOps: [], readers: [], pinned: false, conflictOf: null, items: rest.items.filter((i) => !i.deleted).map((i) => ({ ...i, id: uuid() })) })
@@ -474,8 +498,11 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             }
           }} />
       )}
+      {picker && <NotePicker store={store} hostId={draft.id} already={includedIds(draft.body)} onDone={(v) => { picker.resolve(v); setPicker(null) }} />}
       {reminderFor && <ReminderDialog current={reminderFor.current} onDone={(v) => { reminderFor.resolve(v); setReminderFor(null) }} />}
     </div>
+    </EmbedOpen.Provider>
+    </EmbedTrail.Provider>
     </InlinePictures.Provider>
   )
 }

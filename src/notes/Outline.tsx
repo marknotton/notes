@@ -1,17 +1,22 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import type { RichNode } from "../../shared/model"
 import { headingsOf } from "../../shared/structure"
+import type { NoteStore } from "../lib/store/noteStore"
 
 // ── Links to a note's headings, beside the text ───────────────────────────────
 // Like the sidebar on a docs site. Clicking a link scrolls to that heading; the
 // one you're reading is highlighted.
 
-export function Outline({ body }: { body: RichNode | null }) {
-  const headings = headingsOf(body)
+export function Outline({ body, store, hostId }: { body: RichNode | null, store: NoteStore, hostId: string }) {
+  // Re-reads when an included note is renamed
+  useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const headings = headingsOf(body, store.get.bind(store), hostId)
   const [active, setActive] = useState(0)
   const nav = useRef<HTMLElement>(null)
 
-  const targets = () => [...document.querySelectorAll<HTMLElement>(".editor__body .ProseMirror h1, .editor__body .ProseMirror h2")]
+  const targets = () => [...document.querySelectorAll<HTMLElement>(".editor__body .ProseMirror > h1, .editor__body .ProseMirror > h2, .editor__body .ProseMirror > .embed-wrap")]
+    // The same ones the list has: headings with words in them, and includes that can be shown
+    .filter((el) => (el.matches(".embed-wrap") ? !el.querySelector(".embed--missing") : !!el.textContent?.trim()))
 
   useEffect(() => {
     const scroller = document.querySelector<HTMLElement>(".editor__body")
@@ -48,9 +53,9 @@ export function Outline({ body }: { body: RichNode | null }) {
     <nav ref={nav} className="outline" aria-label="Headings in this note">
       <span className="outline__title">On this page</span>
       {headings.length === 0
-        ? <span className="outline__empty text-3">Add a heading (H1 or H2) and it shows up here.</span>
+        ? <span className="outline__empty text-3">Add a heading (H1 or H2), or include a note, and it shows up here.</span>
         : headings.map((h, i) => (
-          <button key={i} type="button" className={`outline__link outline__link--h${h.level}${i === active ? " is-active" : ""}`} onClick={() => go(i)}>{h.text}</button>
+          <button key={i} type="button" className={`outline__link outline__link--h${h.level}${h.noteId ? " outline__link--note" : ""}${i === active ? " is-active" : ""}`} onClick={() => go(i)}>{h.text}</button>
         ))}
     </nav>
   )

@@ -99,3 +99,6 @@ export const IconGoogle = (p: P) => (
   </svg>
 )
 export const IconPencil = (p: P) => <Icon {...p}><path d="M10.5 2.5 13.5 5.5 5.5 13.5H2.5v-3l8-8Z" /></Icon>
+export const IconInclude = (p: P) => <Icon {...p}><path d="M5.5 4.5V3.25a.75.75 0 0 1 .75-.75h6.5a.75.75 0 0 1 .75.75v6.5a.75.75 0 0 1-.75.75H11.5" /><rect x="2.5" y="5.5" width="8" height="8" rx="1.25" /><path d="M5 8.5h3M5 10.75h3" /></Icon>
+export const IconArrowUp = (p: P) => <Icon {...p}><path d="M8 13V3M4 7l4-4 4 4" /></Icon>
+export const IconArrowDown = (p: P) => <Icon {...p}><path d="M8 3v10M4 9l4 4 4-4" /></Icon>

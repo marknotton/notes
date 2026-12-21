@@ -16,6 +16,8 @@ export interface NoteSettingsActions {
   share?: () => void
   sensitivity?: () => void
   addLink?: () => void
+  /** Absent for checklists, which have no text to put notes in */
+  includeNotes?: () => void
   pictureAdd: () => void
   pictureRemove: () => void
   toggleCard: (on: boolean) => void
@@ -53,9 +55,17 @@ export function NoteSettings({ note, set, actions, onClose, reminderText }: Prop
       <h2 className="modal__title">Note settings</h2>
       <div className="modal__body nset__body">
         <Section title="Reading">
-          <Line label="Outline sidebar" hint={headings ? `Shows links to this note's headings (H1 and H2) beside the text, like a docs site, so you can jump straight to a section. ${headings} found now.` : "Shows links to this note's headings (H1 and H2) beside the text, like a docs site. Add a heading and it appears."}>
+          <Line label="Outline sidebar" hint={headings ? `Shows links to this note's headings (H1 and H2), and to any notes included in it, beside the text so you can jump straight to a section. ${headings} headings found now.` : "Shows links to this note's headings (H1 and H2) beside the text, like a docs site. Add a heading and it appears."}>
             <Toggle label="Outline sidebar" checked={!!note.outline} onChange={(outline) => set({ outline })} />
           </Line>
+          <Line label="Sidebar heading" hint="What this note is called in the outline sidebar of a note that includes it. Leave it empty to use the note's title.">
+            <input className="input nset__input" value={note.outlineTitle ?? ""} maxLength={80} placeholder={note.title || "Untitled note"} aria-label="Sidebar heading" onChange={(e) => set({ outlineTitle: e.target.value })} />
+          </Line>
+          {actions.includeNotes && (
+            <Line label="Include other notes" hint="Shows other notes inside this one, live, as if they were part of it. Edit an included note and this one updates. Use it to build a master note from smaller ones.">
+              <button className="btn btn--sm btn--secondary" onClick={actions.includeNotes}>Include notes…</button>
+            </Line>
+          )}
           <Line label="Checklist" hint="Turns the note into a list of items you can tick off. Any text you've written stays on top as a description. Switch it off to go back to plain text.">
             <Toggle label="Checklist" checked={note.type === "checklist"} onChange={actions.toggleChecklist} />
           </Line>

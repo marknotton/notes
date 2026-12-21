@@ -1,0 +1,187 @@
+import { createContext, useContext, useMemo, useState, useSyncExternalStore } from "react"
+import { Node } from "@tiptap/core"
+import { NodeSelection } from "@tiptap/pm/state"
+import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react"
+import { PLACEHOLDER, embedNode, embedRef, includedIds, reaches, resolveEmbed, whyNotIncludable } from "../../shared/embeds"
+import { featuredPictures, liveItems, type Note } from "../../shared/model"
+import { searchScore, searchTerms } from "../../shared/text"
+import { IconAlert, IconArrowDown, IconArrowUp, IconExternal, IconInclude, IconTrash } from "../icons"
+import { AttachmentStore } from "../lib/attachments"
+import { Modal } from "../components/Dialogs"
+import type { NoteStore } from "../lib/store/noteStore"
+import { InlinePicture } from "./NoteImage"
+import { RichPreview } from "./RichPreview"
+
+// ── Notes inside notes ────────────────────────────────────────────────────────
+// A block in the text that shows another note, live. Only the note's id is kept
+// here, so editing the source changes every note that includes it. It reads like
+// part of the same page: the included text and pictures flow in with its title
+// above, and a quiet link jumps to the source to edit it.
+
+/** The notes open above this one, outermost first. Used to stop a note that includes itself */
+export const EmbedTrail = createContext<string[]>([])
+/** Opens a note by id (the editor saves and closes the current note first) */
+export const EmbedOpen = createContext<((id: string) => void) | null>(null)
+
+/** Reads the store behind the pictures, so an included note updates as its source changes */
+function useStoreNotes() {
+  const store = useContext(AttachmentStore)
+  useSyncExternalStore(store?.subscribe ?? noSubscribe, store?.getSnapshot ?? noSnapshot)
+  return store
+}
+const noSubscribe = () => () => {}
+const empty: Note[] = []
+const noSnapshot = () => empty
+
+export function IncludedNote({ noteId, snapshot, showTitle, editing }: { noteId: string, snapshot?: string, showTitle: boolean, editing?: boolean }) {
+  const store = useStoreNotes()
+  const trail = useContext(EmbedTrail)
+  const open = useContext(EmbedOpen)
+  const r = resolveEmbed(noteId, trail, (id) => store?.get(id))
+
+  if (r.kind !== "ok") {
+    return (
+      <div className="embed embed--missing" role="note">
+        <IconAlert /> <span>{PLACEHOLDER[r.kind]}</span>
+        {editing && snapshot && <span className="text-3"> ({snapshot})</span>}
+      </div>
+    )
+  }
+  const n = r.note
+  const items = liveItems(n.items).filter((i) => i.text.trim())
+  const pics = featuredPictures(n)
+  const hasBody = !!n.body?.content?.some((c) => c.type !== "paragraph" || c.content?.length)
+  return (
+    <section className="embed" aria-label={n.title || "Included note"}>
+      {showTitle && n.title.trim() && <h3 className="embed__title">{n.title}</h3>}
+      {open && <button type="button" className="embed__open" contentEditable={false} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); open(n.id) }} title="Open this note to edit it"><IconExternal width={12} height={12} /> <span>Open note</span></button>}
+      <EmbedTrail.Provider value={[...trail, n.id]}>
+        {pics.map((a) => <div key={a.id} className="noteimg-wrap noteimg-wrap--preview noteimg-wrap--center"><InlinePicture att={a} width={100} align="center" /></div>)}
+        {hasBody && <RichPreview doc={n.body} maxBlocks={Infinity} pictures={n.attachments} />}
+        {items.length > 0 && (
+          <div className="rich rich--preview">
+            <ul className="rich__tasks">
+              {items.map((i) => <li key={i.id} className={i.done ? "is-done" : ""} style={{ marginLeft: `${i.indent * 1.25}em` }}><span className="rich__tick" aria-hidden>{i.done ? "☑" : "☐"}</span><div>{i.text}</div></li>)}
+            </ul>
+          </div>
+        )}
+        {!hasBody && !items.length && !pics.length && <p className="embed__empty text-3">This note is empty.</p>}
+      </EmbedTrail.Provider>
+    </section>
+  )
+}
+
+// ── The editor block ──
+
+export const NoteEmbed = Node.create({
+  name: "noteEmbed",
+  group: "block",
+  atom: true,
+  draggable: true,
+  selectable: true,
+  addAttributes() {
+    return { noteId: { default: "" }, title: { default: "" }, showTitle: { default: true } }
+  },
+  parseHTML() {
+    return [{ tag: "div[data-note-embed]", getAttrs: (el) => ({ noteId: (el as HTMLElement).dataset.noteEmbed, title: (el as HTMLElement).dataset.title ?? "", showTitle: (el as HTMLElement).dataset.showTitle !== "false" }) }]
+  },
+  renderHTML({ node }) {
+    return ["div", { "data-note-embed": node.attrs.noteId, "data-title": node.attrs.title, "data-show-title": String(node.attrs.showTitle) }]
+  },
+  addNodeView() { return ReactNodeViewRenderer(NoteEmbedView) }
+})
+
+function NoteEmbedView({ node, selected, updateAttributes, deleteNode, editor, getPos }: NodeViewProps) {
+  const open = useContext(EmbedOpen)
+  const ref = embedRef({ type: "noteEmbed", attrs: node.attrs })
+
+  const move = (dir: -1 | 1) => {
+    const pos = getPos()
+    if (typeof pos !== "number") return
+    editor.chain().focus().command(({ tr, state, dispatch }) => {
+      const size = node.nodeSize
+      const near = dir === -1 ? state.doc.resolve(pos).nodeBefore : state.doc.resolve(pos + size).nodeAfter
+      if (!near) return false
+      if (dispatch) {
+        const at = dir === -1 ? pos - near.nodeSize : pos + near.nodeSize
+        tr.delete(pos, pos + size).insert(at, node).setSelection(NodeSelection.create(tr.doc, at))
+      }
+      return true
+    }).run()
+  }
+
+  return (
+    <NodeViewWrapper className={`embed-wrap${selected ? " is-selected" : ""}`} data-drag-handle>
+      <IncludedNote noteId={ref.noteId} snapshot={ref.title} showTitle={ref.showTitle} editing />
+      {selected && (
+        <div className="embed-bar" contentEditable={false} onMouseDown={(e) => e.preventDefault()}>
+          <button type="button" aria-label="Move up" title="Move up" onClick={() => move(-1)}><IconArrowUp /></button>
+          <button type="button" aria-label="Move down" title="Move down" onClick={() => move(1)}><IconArrowDown /></button>
+          <span className="embed-bar__sep" />
+          <button type="button" className={ref.showTitle ? "is-on" : ""} aria-pressed={ref.showTitle} onClick={() => updateAttributes({ showTitle: !ref.showTitle })}>Title</button>
+          {open && <button type="button" onClick={() => open(ref.noteId)}>Open note</button>}
+          <span className="embed-bar__sep" />
+          <button type="button" aria-label="Remove from this note" title="Remove from this note (the note itself stays)" onClick={() => deleteNode()}><IconTrash /></button>
+        </div>
+      )}
+    </NodeViewWrapper>
+  )
+}
+
+// ── Choosing notes ──
+
+const snippet = (n: Note) => {
+  const t = n.bodyText.trim() || liveItems(n.items).map((i) => i.text).join(", ")
+  return t.replace(/\s+/g, " ").slice(0, 90)
+}
+
+/** Pick notes to include, in the order they're ticked. Locked, encrypted and bank card notes aren't listed */
+export function NotePicker({ store, hostId, already, onDone }: { store: NoteStore, hostId: string, already: string[], onDone: (picked: { id: string, title: string }[]) => void }) {
+  const all = useSyncExternalStore(store.subscribe, store.getSnapshot)
+  const [q, setQ] = useState("")
+  const [picked, setPicked] = useState<string[]>([])
+  const rows = useMemo(() => {
+    const get = (id: string) => store.get(id)
+    const terms = searchTerms(q)
+    return all
+      .filter((n) => n.id !== hostId && !whyNotIncludable(n) && !reaches(n.id, hostId, get))
+      .map((n) => ({ n, score: searchScore(n, terms) }))
+      .filter((r) => r.score)
+      .sort((a, b) => b.score - a.score || b.n.updatedAt - a.n.updatedAt)
+      .slice(0, 100)
+      .map((r) => r.n)
+  }, [all, q, hostId, store])
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]))
+  const finish = () => onDone(picked.map((id) => ({ id, title: store.get(id)?.title ?? "" })))
+
+  return (
+    <Modal onCancel={() => onDone([])} wide className="embedpick">
+      <h2 className="modal__title">Include notes</h2>
+      <p className="modal__body">Each note is shown inside this one and stays up to date when you edit it. Tick them in the order you want them.</p>
+      <input className="input" type="search" autoFocus placeholder="Search your notes" aria-label="Search your notes" value={q} onChange={(e) => setQ(e.target.value)} />
+      <div className="embedpick__list" role="listbox" aria-multiselectable="true">
+        {rows.map((n) => {
+          const here = already.includes(n.id), at = picked.indexOf(n.id)
+          return (
+            <label key={n.id} className={`embedpick__row${here ? " is-here" : ""}`}>
+              <input type="checkbox" className="checkbox" disabled={here} checked={at >= 0} onChange={() => toggle(n.id)} />
+              <span className="embedpick__text">
+                <strong>{n.title || "Untitled note"}</strong>
+                <span className="text-3">{snippet(n) || (featuredPictures(n).length ? "Picture" : "Empty")}</span>
+              </span>
+              {here ? <span className="pill">Already here</span> : at >= 0 && <span className="pill pill--accent">{at + 1}</span>}
+            </label>
+          )
+        })}
+        {!rows.length && <p className="text-3 embedpick__none">{q ? `No notes match “${q}”.` : "There are no other notes to include yet."}</p>}
+      </div>
+      <p className="text-3 embedpick__hint">Locked, encrypted and bank card notes can't be included, so their text never ends up in another note.</p>
+      <div className="modal__actions">
+        <button type="button" className="btn btn--secondary" onClick={() => onDone([])}>Cancel</button>
+        <button type="button" className="btn btn--primary" disabled={!picked.length} onClick={finish}><IconInclude /> Include {picked.length ? `${picked.length} note${picked.length === 1 ? "" : "s"}` : ""}</button>
+      </div>
+    </Modal>
+  )
+}
+
+export { embedNode, includedIds }

@@ -12,8 +12,10 @@ export function richToText(node: RichNode | null | undefined): string {
     if (n.type === "hardBreak") { out.push("\n"); return }
     if (n.type === "taskItem") out.push(n.attrs?.checked ? "☑ " : "☐ ")
     n.content?.forEach(walk)
-    if (["paragraph", "heading", "listItem", "taskItem", "blockquote", "codeBlock", "linkCard", "horizontalRule", "noteImage"].includes(n.type)) {
+    if (["paragraph", "heading", "listItem", "taskItem", "blockquote", "codeBlock", "linkCard", "horizontalRule", "noteImage", "noteEmbed"].includes(n.type)) {
       if (n.type === "linkCard") out.push(String(n.attrs?.title ?? n.attrs?.url ?? ""))
+      // An included note counts as a line (its title as last seen). Its own text isn't copied in: search finds it on the note itself
+      if (n.type === "noteEmbed") out.push(String(n.attrs?.title || "Included note"))
       out.push("\n")
     }
   }
@@ -57,6 +59,7 @@ export function richToMarkdown(node: RichNode | null | undefined): string {
       case "orderedList": { const c = { i: Number(n.attrs?.start ?? 1) }; n.content?.forEach((li) => listItem(li, prefix, `${c.i++}. `)); break }
       case "linkCard": lines.push(`${prefix}[${String(n.attrs?.title ?? n.attrs?.url ?? "")}](${String(n.attrs?.url ?? "")})`); break
       case "noteImage": lines.push(`${prefix}![${String(n.attrs?.alt ?? "")}](attachment:${String(n.attrs?.attachmentId ?? "")} "w=${Number(n.attrs?.width ?? 100)} a=${String(n.attrs?.align ?? "center")}")`); break
+      case "noteEmbed": lines.push(`${prefix}![${String(n.attrs?.title ?? "").replace(/[[\]]/g, "")}](note:${String(n.attrs?.noteId ?? "")}${n.attrs?.showTitle === false ? ' "title=0"' : ""})`); break
       case "image": lines.push(`![${String(n.attrs?.alt ?? "")}](${String(n.attrs?.src ?? "")})`); break
       default: if (n.content) n.content.forEach((c) => block(c, prefix, ordered))
     }

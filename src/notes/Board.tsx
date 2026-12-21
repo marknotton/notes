@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Note } from "../../shared/model"
-import { IconArchive, IconCheckbox, IconFilter, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
+import { IconArchive, IconCheckbox, IconFilter, IconInclude, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
 import { NOTE_COLOURS, colourLabel, colourVar } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import type { AppSettings } from "../lib/settings"
@@ -24,6 +24,8 @@ import { uuid } from "../lib/store/noteStore"
 import { copyText, errorMessage } from "../lib/platform"
 import { clearNoteIdFromUrl, noteIdFromUrl } from "../lib/noteLink"
 import { noteToClipboard } from "../../shared/text"
+import { expandNote } from "../../shared/embeds"
+import { EmbedOpen } from "./NoteEmbed"
 
 // ── The board: sidebar, search, cards and the editor ─────────────────────────
 
@@ -70,7 +72,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const [query, setQuery] = useState("")
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [editing, setEditing] = useState<{ note: Note, isNew: boolean } | null>(null)
+  const [editing, setEditing] = useState<{ note: Note, isNew: boolean, pick?: boolean } | null>(null)
   const [mobileNav, setMobileNav] = useState(false)
   const [showLabels, setShowLabels] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -116,12 +118,27 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     const t = setTimeout(() => { setLinked(null); toast("Couldn't find that note. It may have been deleted, or it belongs to an account you're not signed in to. Links only work for people who can see the note", { kind: "error" }) }, 6000)
     return () => clearTimeout(t)
   }, [linked, notes, store, openNote])
-  const startNew = useCallback((type: Note["type"]) => {
-    const base: Partial<Note> = { type, ownerUid: store.uid }
+  /** Opens a note an included note points at (from a card, or from the open note once that has closed) */
+  const openById = useCallback((id: string) => {
+    const n = store.get(id)
+    if (n && !n.deletedAt) void openNote(n)
+    else toast("That note isn't available any more", { kind: "error" })
+  }, [store, openNote])
+  const openFromEditor = useCallback((id: string) => {
+    // The open note takes its history entry off with history.back(): wait for that to land before opening the next
+    let done = false
+    const go = () => { if (!done) { done = true; openById(id) } }
+    window.addEventListener("popstate", () => setTimeout(go), { once: true })
+    setTimeout(go, 350)
+  }, [openById])
+
+  const startNew = useCallback((type: Note["type"] | "master") => {
+    const master = type === "master"
+    const base: Partial<Note> = { type: master ? "text" : type, ownerUid: store.uid, ...(master ? { outline: true } : {}) }
     if (view.kind === "label") base.labels = [view.label]
     if (view.kind === "group") base.groupIds = [view.groupId]
     if (type === "checklist") { base.type = "text"; base.body = EMPTY_LIST }
-    setEditing({ note: newNote(uuid(), base), isNew: true })
+    setEditing({ note: newNote(uuid(), base), isNew: true, pick: master })
   }, [store.uid, view])
 
   const withUndo = (text: string, undo: () => void) => toast(text, { action: { label: "Undo", run: undo } })
@@ -140,7 +157,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     },
     colour: (n, anchor) => { setColourFor([n]); colourPop.open(anchor) },
     pictures: (n, anchor) => { setPicFor(n); picPop.open(anchor) },
-    copy: (n) => void copyText(noteToClipboard(n)).then(() => toast("Copied"), () => toast("Couldn't copy. Try again", { kind: "error" })),
+    copy: (n) => void copyText(noteToClipboard(expandNote(n, store.get.bind(store)))).then(() => toast("Copied"), () => toast("Couldn't copy. Try again", { kind: "error" })),
     toggleItem: (n, itemId) => n.sensitivity === "encrypted" ? void openNote(n) : void store.update(n.id, (cur) => ({ items: cur.items.map((i) => (i.id === itemId ? { ...i, done: !i.done } : i)) })),
     select: (n) => setSelected((s) => { const x = new Set(s); if (x.has(n.id)) x.delete(n.id); else x.add(n.id); return x })
   }), [openNote, store, dialogs]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -184,6 +201,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
 
   return (
     <AttachmentStore.Provider value={store}>
+    <EmbedOpen.Provider value={openById}>
     <PictureDefaultsContext.Provider value={pictureDefaults}>
       <header className="topbar">
         <div className="topbar__left">
@@ -200,6 +218,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
           {view.kind !== "trash" && view.kind !== "archive" && (
             <>
               <button className="btn btn--primary btn--sm hide-mobile hide-compact" title="New note (C)" onClick={() => startNew("text")}><IconPlus /> <span className="topbar__label">New note</span></button>
+              <button className="btn btn--icon" aria-label="New master note" title="New master note: a note made of other notes" onClick={() => startNew("master")}><IconInclude /></button>
               <span className="topbar__sep hide-mobile hide-compact" aria-hidden />
             </>
           )}
@@ -266,7 +285,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       {editing && (
         <NoteEditor key={editing.note.id} store={store} note={editing.note} isNew={editing.isNew} autosave={settings.autosave} labels={labels}
           dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={() => setEditing(null)} onDirty={onDirty} groupNames={groupNames}
-          onShare={hooks.onShare} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
+          onShare={hooks.onShare} onOpenNote={openFromEditor} pickOnOpen={editing.pick} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
       )}
 
       {picPop.anchor && picFor && (
@@ -309,6 +328,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
 
       {showLabels && <LabelsDialog store={store} labels={labels} onClose={() => setShowLabels(false)} />}
     </PictureDefaultsContext.Provider>
+    </EmbedOpen.Provider>
     </AttachmentStore.Provider>
   )
 }

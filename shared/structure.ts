@@ -1,4 +1,5 @@
-import type { RichNode } from "./model"
+import { EMBED_NODE, embedRef, whyNotIncludable } from "./embeds"
+import type { Note, RichNode } from "./model"
 
 // ── Reading the shape of a note's text ────────────────────────────────────────
 
@@ -13,12 +14,32 @@ export function dashesToRules(doc: RichNode | null | undefined): RichNode | null
   return { ...doc, content: doc.content.map((n) => (isDashLine(n) ? ({ type: "horizontalRule" } as RichNode) : n)) }
 }
 
-export interface Heading { level: 1 | 2, text: string }
+export interface Heading {
+  level: 1 | 2
+  text: string
+  /** The id of the note this entry stands for, when it's an included note rather than a heading */
+  noteId?: string
+}
 
-/** The top-level and second-level headings, in order, for the outline */
-export function headingsOf(doc: RichNode | null | undefined): Heading[] {
+/** What an included note is called in the outline: its own "sidebar heading" if it has one, then its title, then the title it had when it was included */
+export function outlineName(n: Note | undefined, snapshot = ""): string {
+  return n?.outlineTitle?.trim() || n?.title.trim() || snapshot.trim() || "Untitled note"
+}
+
+/**
+ * The top-level and second-level headings, in order, for the outline. With a
+ * way to look notes up, each note included at the top level gets an entry too,
+ * in its place among the headings (unreadable ones are left out).
+ */
+export function headingsOf(doc: RichNode | null | undefined, get?: (id: string) => Note | undefined, hostId?: string): Heading[] {
   const out: Heading[] = []
   for (const n of doc?.content ?? []) {
+    if (n.type === EMBED_NODE) {
+      if (!get) continue
+      const ref = embedRef(n), src = get(ref.noteId)
+      if (ref.noteId !== hostId && !whyNotIncludable(src)) out.push({ level: 1, text: outlineName(src, ref.title), noteId: ref.noteId })
+      continue
+    }
     if (n.type !== "heading") continue
     const level = Number(n.attrs?.level ?? 1)
     const text = textOf(n).trim()

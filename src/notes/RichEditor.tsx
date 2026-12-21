@@ -8,10 +8,12 @@ import type { RichNode } from "../../shared/model"
 import { looksLikeMarkdown, markdownToRich } from "../../shared/markdown"
 import { richToMarkdown } from "../../shared/text"
 import { dashesToRules, isDashLine } from "../../shared/structure"
-import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconImage, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
+import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconImage, IconInclude, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
 import { openExternal } from "../lib/platform"
 import { extraExtensions } from "./editorExtensions"
 import { NoteImage } from "./NoteImage"
+import { NoteEmbed } from "./NoteEmbed"
+import { embedNode } from "../../shared/embeds"
 import { TEXT_SIZES, TextSize } from "./TextSize"
 import { Popover, usePopover } from "../components/Popover"
 
@@ -31,6 +33,8 @@ interface Props {
   compact?: boolean
   /** Saves pictures with the note and returns their attachments, so they can be placed in the text. Without it, pictures can't be added here */
   onImages?: (files: File[]) => Promise<{ id: string, name: string }[]>
+  /** Asks which notes to include. Without it, notes can't be included from here */
+  onIncludeNotes?: () => Promise<{ id: string, title: string }[]>
 }
 
 /** Enter on a line that is only dashes turns it into a divider */
@@ -48,7 +52,7 @@ const DashLine = Extension.create({
   }
 })
 
-export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages }: Props) {
+export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages, onIncludeNotes }: Props) {
   const imagesRef = useRef(onImages); imagesRef.current = onImages
   const changing = useRef(false)
   const instance = useRef<Editor | null>(null)
@@ -61,6 +65,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
       }),
       TaskList,
       NoteImage,
+      NoteEmbed,
       TextSize,
       DashLine,
       TaskItem.configure({ nested: true }),
@@ -110,6 +115,13 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
     instance.current?.chain().focus().insertContent(added.map((a) => ({ type: "noteImage", attrs: { attachmentId: a.id, alt: a.name, width: 100, align: "center" } }))).run()
   }
 
+  /** Puts the chosen notes in the text where the caret is */
+  const include = async () => {
+    const picked = await onIncludeNotes?.()
+    if (!picked?.length) return
+    instance.current?.chain().focus().insertContent(picked.map((p) => embedNode(p.id, p.title))).run()
+  }
+
   // Outside changes (a sync arriving while the note is open, not dirty)
   useEffect(() => {
     if (!editor || changing.current) return
@@ -135,7 +147,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
   return (
     <div className={`rich-editor${compact ? " rich-editor--compact" : ""}`}>
       <EditorContent editor={editor} />
-      {!compact && <Toolbar editor={editor} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} onPicture={onImages ? (files) => void place(files) : undefined} />}
+      {!compact && <Toolbar editor={editor} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} onPicture={onImages ? (files) => void place(files) : undefined} onInclude={onIncludeNotes ? () => void include() : undefined} />}
     </div>
   )
 }
@@ -149,7 +161,7 @@ function MarkdownBox({ value, onChange }: { value: RichNode | null, onChange: (d
   )
 }
 
-function Toolbar({ editor, promptForLink, onMarkdown, onPicture }: { editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void, onPicture?: (files: File[]) => void }) {
+function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude }: { editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void, onPicture?: (files: File[]) => void, onInclude?: () => void }) {
   const pick = useRef<HTMLInputElement>(null)
   const sizePop = usePopover()
   const s = useEditorState({
@@ -198,6 +210,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture }: { editor: Edi
       <T on={s.code} label="Code" onClick={() => chain().toggleCodeBlock().run()}><IconCode /></T>
       <T label="Divider" onClick={() => chain().setHorizontalRule().run()}><IconDivider /></T>
       {onPicture && <T label="Picture in the text" onClick={() => pick.current?.click()}><IconImage /></T>}
+      {onInclude && <T label="Include another note" onClick={onInclude}><IconInclude /></T>}
       <input ref={pick} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) onPicture?.(f) }} />
       <span className="spacer" />
       <button type="button" className="btn btn--sm btn--ghost rich-toolbar__md" title="Edit as Markdown" onClick={onMarkdown}>Markdown</button>
