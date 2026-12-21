@@ -24,6 +24,7 @@ import { addImages } from "../lib/attachments"
 import { InlinePictures } from "./NoteImage"
 import { CardPanel } from "./CardPanel"
 import { NoteSettings } from "./NoteSettings"
+import { noteLink, noteLinkPath, noteReference } from "../lib/noteLink"
 import { Outline } from "./Outline"
 
 // ── The note editor ───────────────────────────────────────────────────────────
@@ -184,7 +185,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
   const closeRef = useRef(close); closeRef.current = close
   useEffect(() => {
     let mounted = true
-    const enter = () => history.pushState({ noteOpen: true }, "")
+    const enter = () => history.pushState({ noteOpen: true }, "", isNew ? undefined : noteLinkPath(note.id))
     const first = setTimeout(enter) // after React's development double-mount has settled
     const onPop = () => {
       if (skipPop) { skipPop = false; return }
@@ -444,6 +445,9 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             },
             toggleChecklist: (on) => (on ? toChecklist() : toText()),
             copyText: () => void copyText(noteToClipboard(draftRef.current)).then(() => toast("Copied")),
+            copyId: () => void copyText(draftRef.current.id).then(() => toast("Note ID copied")),
+            copyLink: () => void copyText(noteLink(draftRef.current.id)).then(() => toast("Link copied")),
+            copyReference: () => void copyText(noteReference(draftRef.current)).then(() => toast("Details copied")),
             copyMarkdown: () => void copyText(tidyCopy(noteToMarkdown(draftRef.current))).then(() => toast("Copied as Markdown")),
             duplicate: async () => {
               const { id: _id, ...rest } = draftRef.current

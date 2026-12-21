@@ -136,6 +136,10 @@ curl -s "$NOTES/notes?q=milk&fields=full" -H "Authorization: Bearer $TOKEN"
 
 **About search.** It's a straightforward match over your own notes, done in memory: accents and case are ignored, every word must be present, and title matches rank higher. It isn't a full-text search engine: there's no stemming ("run" won't find "running"), no fuzzy matching and no search inside pictures or encrypted notes. For the number of notes one family keeps, it's fast and exact.
 
+### Note ids and links
+
+`id` is the same id the app shows under **Note settings › Copy note ID** (or **Copy details for an agent**, which also gives the title, type and link). A note opens in the web app at `https://notes.marknotton.uk/?note={id}`. The link only works for people who can already see the note. The API never returns the text of an encrypted note, so neither does the copied reference.
+
 ### Read one note
 
 ```

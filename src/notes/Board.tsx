@@ -22,6 +22,7 @@ import { EMPTY_LIST, NO_FILTERS, allLabels, filterNotes, sections, type Filters,
 import { newNote } from "../../shared/model"
 import { uuid } from "../lib/store/noteStore"
 import { copyText, errorMessage } from "../lib/platform"
+import { clearNoteIdFromUrl, noteIdFromUrl } from "../lib/noteLink"
 import { noteToClipboard } from "../../shared/text"
 
 // ── The board: sidebar, search, cards and the editor ─────────────────────────
@@ -105,6 +106,16 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     } catch (e) { toast(errorMessage(e), { kind: "error" }) }
   }, [hooks, store])
 
+  // A link to one note (/?note=…): open it once it's there, or say it can't be found
+  const [linked, setLinked] = useState<string | null>(() => noteIdFromUrl())
+  useEffect(() => { if (linked) clearNoteIdFromUrl() }, [linked])
+  useEffect(() => {
+    if (!linked) return
+    const n = store.get(linked)
+    if (n && !n.deletedAt) { setLinked(null); void openNote(n); return }
+    const t = setTimeout(() => { setLinked(null); toast("Couldn't find that note. It may have been deleted, or it belongs to an account you're not signed in to. Links only work for people who can see the note", { kind: "error" }) }, 6000)
+    return () => clearTimeout(t)
+  }, [linked, notes, store, openNote])
   const startNew = useCallback((type: Note["type"]) => {
     const base: Partial<Note> = { type, ownerUid: store.uid }
     if (view.kind === "label") base.labels = [view.label]

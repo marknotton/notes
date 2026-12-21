@@ -22,6 +22,9 @@ export interface NoteSettingsActions {
   toggleChecklist: (on: boolean) => void
   copyText: () => void
   copyMarkdown: () => void
+  copyId: () => void
+  copyLink: () => void
+  copyReference: () => void
   duplicate: () => void
   trash: () => void
 }
@@ -105,6 +108,9 @@ export function NoteSettings({ note, set, actions, onClose, reminderText }: Prop
         <Section title="Copy and keep">
           <Line label="Copy text" hint="Copies the note as plain text, with spaces at the ends trimmed."><button className="btn btn--sm btn--secondary" onClick={actions.copyText}>Copy</button></Line>
           <Line label="Copy as Markdown" hint="Copies the note with its headings, lists and links as Markdown."><button className="btn btn--sm btn--secondary" onClick={actions.copyMarkdown}>Copy</button></Line>
+          <Line label="Copy note ID" hint="The note's unique ID, to refer to it from an AI agent, a script or the API."><button className="btn btn--sm btn--secondary" onClick={actions.copyId}>Copy</button></Line>
+          <Line label="Copy link" hint="A link that opens this note. It only works for people who can already see the note, such as you or anyone it's shared with."><button className="btn btn--sm btn--secondary" onClick={actions.copyLink}>Copy</button></Line>
+          <Line label="Copy details for an agent" hint="The ID, title, type and link together. Never the text or any card details, and no title for encrypted notes."><button className="btn btn--sm btn--secondary" onClick={actions.copyReference}>Copy</button></Line>
           <Line label="Make a copy" hint="Duplicates the note. The copy isn't pinned or shared."><button className="btn btn--sm btn--secondary" onClick={actions.duplicate}>Duplicate</button></Line>
           <Line label="Move to bin" hint="Removes the note. It stays in the bin for 30 days first."><button className="btn btn--sm btn--danger" onClick={actions.trash}>Move to bin</button></Line>
         </Section>
