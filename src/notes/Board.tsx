@@ -58,6 +58,8 @@ export interface BoardHooks {
   save?: (original: Note | null, draft: Note) => Promise<{ note: Note, conflictCopy: Note | null }>
   /** Called before everything locks, so an open sensitive note can be saved and closed */
   onLock?: (fn: () => Promise<void> | void) => () => void
+  /** Locks everything again (the open note saves and closes first) */
+  relock?: () => void
   syncLabel: (pending: boolean) => string
   banner?: ReactNode
 }
@@ -335,7 +337,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       {editing && (
         <NoteEditor key={editing.note.id} store={store} note={editing.note} isNew={editing.isNew} autosave={settings.autosave} labels={labels}
           dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={closeEditor} onDirty={onDirty} groupNames={groupNames}
-          onShare={hooks.onShare} onOpenNote={openFromEditor} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
+          onShare={hooks.onShare} onOpenNote={openFromEditor} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} onRelock={hooks.relock} />
       )}
 
       {picPop.anchor && picFor && (

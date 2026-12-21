@@ -578,7 +578,7 @@ html:has(.page) body { overflow: auto; }
 .editor__split { flex: 1; display: flex; min-height: 140px; min-width: 0; overflow: hidden; }
 .editor__body { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: auto; padding: 8px 20px 16px; min-height: 140px; font-size: var(--fs-md); }
 .editor__links { display: grid; gap: 8px; margin-top: 14px; }
-.editor__meta { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 20px 8px; }
+.editor__meta { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 20px 8px; }
 .editor__meta button.pill { cursor: pointer; }
 .editor__bar { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); background: color-mix(in srgb, var(--surface) 55%, transparent); backdrop-filter: blur(8px); flex-wrap: wrap; }
 .editor__tools { display: flex; gap: 0; flex-wrap: wrap; flex: 1; }
@@ -588,7 +588,7 @@ html:has(.page) body { overflow: auto; }
 .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; }
 .rich-editor { display: flex; flex-direction: column; gap: 10px; }
 .rich-editor .rich { min-height: 120px; }
-.rich-toolbar { position: sticky; bottom: -16px; display: flex; align-items: center; gap: 0; flex-wrap: wrap; padding: 4px 14px; margin: auto -20px -16px; border-radius: 0; background: color-mix(in srgb, var(--surface) 55%, transparent); border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); backdrop-filter: blur(8px); }
+.rich-toolbar { position: sticky; bottom: -16px; z-index: 1; display: flex; align-items: center; gap: 0; flex-wrap: wrap; padding: 4px 14px; margin: auto -20px -16px; border-radius: 0; background: color-mix(in srgb, var(--surface) 88%, transparent); border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); backdrop-filter: blur(8px); }
 .rich-toolbar__sep { width: 1px; height: 18px; background: var(--border); margin: 0 4px; }
 @media (max-width: 760px) {
   .editor-backdrop { padding: 0; place-items: stretch; }
@@ -1110,3 +1110,6 @@ html.theming *, html.theming *::before, html.theming *::after {
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
 .rich > .rich-box + *, .rich > * + .rich-box { margin-top: .8em; }
+
+.editor__relock { padding-inline: 10px; }
+@media (max-width: 760px) { .editor__relock span { display: none } }

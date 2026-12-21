@@ -3,7 +3,7 @@ import { contentDiffers, same } from "../../shared/merge"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { repairRawMarkdown } from "../../shared/markdown"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
-import { IconArchive, IconCard, IconBell, IconEyeOff, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash } from "../icons"
+import { IconArchive, IconCard, IconBell, IconEyeOff, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash, IconLock } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { useMediaQuery } from "../hooks/useMediaQuery"
@@ -60,6 +60,8 @@ interface Props {
   reveal?: (n: Note) => Note | null
   saveNote?: (original: Note | null, draft: Note) => Promise<{ note: Note, conflictCopy: Note | null }>
   onLock?: (fn: () => Promise<void> | void) => () => void
+  /** Locks the vault again (saving and closing this note first). Only given where there is a vault */
+  onRelock?: () => void
   groupNames: (ids: string[]) => string[]
   /** Opens another note (an included note's "Open note" link). The editor saves and closes this one first */
   onOpenNote?: (id: string) => void
@@ -68,7 +70,7 @@ interface Props {
 /** Set while we step back ourselves, so that popstate isn't read as the user pressing Back */
 let skipPop = false
 
-export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, groupNames, onOpenNote }: Props) {
+export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, onRelock, groupNames, onOpenNote }: Props) {
   const [original, setOriginal] = useState(note)
   const [draft, setDraft] = useState(note)
   const [state, setState] = useState<SaveState>("idle")
@@ -417,6 +419,13 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             onRemove={async () => { if (await dialogs.confirm({ title: "Remove the card details?", body: "The card, its number and its code are removed from this note. The rest of the note stays.", confirmLabel: "Remove", danger: true })) set({ card: null, isCard: false }) }} />
         )}
 
+        <div className="editor__meta">
+          {draft.reminderAt && <button className="pill" onClick={async () => { const t = await pickReminder(draft.reminderAt); if (t !== undefined) set({ reminderAt: t }) }}><IconBell width={11} height={11} /> {formatWhen(draft.reminderAt)}</button>}
+          {groupNames(draft.groupIds).map((g) => <span key={g} className="pill pill--accent"><IconUsers width={11} height={11} /> {g}</span>)}
+          {draft.labels.map((l) => <button key={l} className="pill" onClick={() => set({ labels: draft.labels.filter((x) => x !== l) })} title="Remove label">{l} <IconX width={10} height={10} /></button>)}
+          {draft.sensitivity !== "none" && <span className="pill pill--accent"><IconShield width={11} height={11} /> {draft.sensitivity === "encrypted" ? "Encrypted" : "Locked (not encrypted)"}</span>}
+        </div>
+
         <div className={`editor__split${outlineOn(draft) ? " has-outline" : ""}`}>
         {outlineOn(draft) && <Outline body={draft.body} store={store} hostId={draft.id} nested={!!draft.outlineNested} />}
         <div className="editor__body">
@@ -438,12 +447,6 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         </div>
         </div>
 
-        <div className="editor__meta">
-          {draft.reminderAt && <button className="pill" onClick={async () => { const t = await pickReminder(draft.reminderAt); if (t !== undefined) set({ reminderAt: t }) }}><IconBell width={11} height={11} /> {formatWhen(draft.reminderAt)}</button>}
-          {groupNames(draft.groupIds).map((g) => <span key={g} className="pill pill--accent"><IconUsers width={11} height={11} /> {g}</span>)}
-          {draft.labels.map((l) => <button key={l} className="pill" onClick={() => set({ labels: draft.labels.filter((x) => x !== l) })} title="Remove label">{l} <IconX width={10} height={10} /></button>)}
-          {draft.sensitivity !== "none" && <span className="pill pill--accent"><IconShield width={11} height={11} /> {draft.sensitivity === "encrypted" ? "Encrypted" : "Locked (not encrypted)"}</span>}
-        </div>
 
         <div className="editor__bar">
           <div className="editor__tools">
@@ -467,6 +470,9 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           <span className={`editor__status${state === "error" ? " is-error" : dirty ? " is-dirty" : ""}`} aria-live="polite" title={persisted.current ? formatEdited(draft.updatedAt) : undefined}>
             {dirty && <span className="dot" />} {statusText}
           </span>
+          {sensitive && onRelock && (
+            <button className="btn btn--secondary editor__relock" onClick={onRelock} aria-label="Lock again" title={draft.sensitivity === "encrypted" ? "Lock again: saves, closes this note and locks your sensitive notes" : "Lock again: saves, closes this note and hides locked notes"}><IconLock /> <span>Lock</span></button>
+          )}
           {(!autosave || state === "error") && <button className="btn btn--secondary" onClick={() => void save()} disabled={!dirty || state === "saving"} title="Save (⌘S)"><IconSave /> Save</button>}
           <button className="btn btn--primary" onClick={() => void close()}>Done</button>
         </div>

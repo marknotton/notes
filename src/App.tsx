@@ -153,6 +153,7 @@ export default function App() {
       return original ? store.saveEdit(original, draft) : { note: await store.put(draft), conflictCopy: null }
     } : undefined,
     onLock: vault ? (fn: () => Promise<void> | void) => vault.onBeforeLock(fn) : undefined,
+    relock: vault ? () => void vault.lock() : undefined,
     onSensitivity: vault ? (note: Note, set: (p: Partial<Note>) => void) => setVaultUi({ kind: "sensitivity", note, set }) : undefined,
     syncLabel: (pending: boolean) => engine ? syncText(engine.getStatus(), pending ? 1 : 0) : "Saved on this device"
   }), [engine, user, initial, groups, incoming, vault, store, vaultVersion]) // eslint-disable-line react-hooks/exhaustive-deps
