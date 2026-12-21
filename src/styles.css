@@ -670,6 +670,8 @@ html:has(.page) body { overflow: auto; }
 .pics--card.pics--3 .pic:first-child { grid-column: span 2; }
 .pic { position: relative; margin: 0; overflow: hidden; border-radius: var(--radius); background: color-mix(in srgb, var(--text) 6%, transparent); min-height: 60px; width: 100%; cursor: zoom-in; }
 .pics--card .pic { border-radius: 0; cursor: inherit; }
+.pics--embed { margin-bottom: 8px; grid-template-columns: 1fr; }
+.pics--embed .pic { cursor: inherit; }
 /* A picture is sized from its own shape and its window's (see pictureVars), then moved, zoomed and turned */
 .pic img, .framer__layer img { position: absolute; left: 50%; top: 50%; display: block; max-width: none; width: calc(var(--iw, 100) * 1%); height: calc(var(--ih, 100) * 1%); object-fit: cover;
   transform: translate(-50%, -50%) translate(calc(var(--fx, 0) * 1%), calc(var(--fy, 0) * 1%)) rotate(var(--fr, 0deg)) scale(var(--fz, 1)); }
@@ -994,3 +996,6 @@ button.wcard__cvv:hover { filter: brightness(.95); }
 .embed__title { padding-right: 0; }
 .embed__title:first-child { padding-right: 84px; }
 .embed__open { background: color-mix(in srgb, var(--surface) 78%, transparent); }
+.framer__fields { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: inherit; }
+.framer__fields:disabled { opacity: .45; pointer-events: none; }
+.framer__stage.is-off { opacity: .35; }

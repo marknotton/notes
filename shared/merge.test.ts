@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { mergeNotes, mergeItems, mergeSet } from "./merge"
-import { columnSpan, newNote, type ChecklistItem, type Note } from "./model"
+import { CONTENT_FIELDS, columnSpan, newNote, type ChecklistItem, type Note } from "./model"
 import { embedNode } from "./embeds"
 import { noteToMarkdown, richToText, searchScore, searchTerms, textToRich } from "./text"
 
@@ -155,6 +155,25 @@ describe("pinnedWidth", () => {
     expect(merged.title).toBe("Dash")
     const same2 = mergeNotes(b, { ...b, pinnedWidth: null }, { ...b, pinnedWidth: "full" })
     expect(same2.merged.pinnedWidth).toBe("full")
+  })
+})
+
+describe("injected picture styling", () => {
+  it("merges the included-note picture choices like any other field", () => {
+    const b = base()
+    const { merged } = mergeNotes(b, { ...b, pictureShapeInjected: "1:1", pictureHiddenInjected: true }, { ...b, pictureFitInjected: "contain", title: "Dash" })
+    expect(merged.pictureShapeInjected).toBe("1:1")
+    expect(merged.pictureHiddenInjected).toBe(true)
+    expect(merged.pictureFitInjected).toBe("contain")
+    expect(merged.title).toBe("Dash")
+  })
+  it("treats a missing value as null, and lets the write being applied win", () => {
+    const b = base({ pictureHiddenInjected: true })
+    expect(mergeNotes(b, { ...b, pictureHiddenInjected: null }, b).merged.pictureHiddenInjected).toBeNull()
+    expect(mergeNotes(b, { ...b, pictureShapeInjected: "3:2" }, { ...b, pictureShapeInjected: "4:3" }).merged.pictureShapeInjected).toBe("3:2")
+  })
+  it("may be written by anyone who can edit the content", () => {
+    for (const f of ["pictureShapeInjected", "pictureFitInjected", "pictureHiddenInjected"]) expect(CONTENT_FIELDS).toContain(f)
   })
 })
 

@@ -46,6 +46,8 @@ export interface Attachment {
   frame?: PictureFrame
   /** The same, for when the note is open. Missing means the same as on the card */
   frameOpen?: PictureFrame
+  /** The same, for when the note is included in another note. Missing means the same as on the card */
+  frameInjected?: PictureFrame
   /** A picture placed inside the text, not the card's featured picture */
   inline?: boolean
 }
@@ -124,6 +126,11 @@ export interface Note {
   /** The shape and fit when the note is open. Null means the same as on the card */
   pictureShapeOpen?: PictureShape | null
   pictureFitOpen?: PictureFit | null
+  /** The shape and fit when the note is included in another note. Null means the same as on the card */
+  pictureShapeInjected?: PictureShape | null
+  pictureFitInjected?: PictureFit | null
+  /** True: the picture isn't shown when the note is included in another note */
+  pictureHiddenInjected?: boolean | null
   labels: string[]
   pinned: boolean
   archived: boolean
@@ -207,7 +214,7 @@ export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now(
 
 /** Fields a writer is allowed to change through content edits */
 export const CONTENT_FIELDS = [
-  "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "labels",
+  "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "pictureShapeInjected", "pictureFitInjected", "pictureHiddenInjected", "labels",
   "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard", "outline", "outlineTitle", "pinnedWidth",
   "reminderAt", "attachments", "links", "conflictOf"
 ] as const

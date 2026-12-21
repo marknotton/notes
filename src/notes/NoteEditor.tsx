@@ -361,7 +361,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
     return true
   }
   // Shared by the picture viewer and the footer picture shortcut
-  const framingTools: Framing | undefined = framing ? { onView: (v) => set(v), onFrame: (id, frames) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _a, frameOpen: _b, ...rest } = a; return { ...rest, ...frames } }) }),
+  const framingTools: Framing | undefined = framing ? { onView: (v) => set(v), onFrame: (id, frames) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _a, frameOpen: _b, frameInjected: _c, ...rest } = a; return { ...rest, ...frames } }) }),
             onReplace: async (id, file) => {
               const { added, skipped } = await addImages(store, note.id, [file])
               if (!added.length) { toast(skipped[0] ?? "Couldn't use that picture", { kind: "error" }); return }

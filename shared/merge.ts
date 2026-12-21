@@ -19,7 +19,7 @@ import type { ChecklistItem, Note } from "./model"
 // device can't be resurrected by another device's older copy.
 
 const SCALARS = [
-  "type", "title", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "pinned", "archived", "trashedAt",
+  "type", "title", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "pictureShapeInjected", "pictureFitInjected", "pictureHiddenInjected", "pinned", "archived", "trashedAt",
   "deletedAt", "sensitivity", "reminderAt", "conflictOf", "card", "isCard", "outline", "outlineTitle", "pinnedWidth"
 ] as const
 

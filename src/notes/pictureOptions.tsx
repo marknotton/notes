@@ -25,6 +25,24 @@ export function pictureView(n: Pick<Note, "pictureShape" | "pictureFit">, d: Pic
   return { shape: n.pictureShape ?? d.shape, fit: n.pictureFit ?? d.fit }
 }
 
+/** Where a picture is shown: on a card, in the open note, or inside another note that includes it */
+export type PictureView = "card" | "open" | "injected"
+
+/** The shape and fit for one view. The open and included views follow the card unless given their own */
+export function viewStyle(n: Pick<Note, "pictureShape" | "pictureFit" | "pictureShapeOpen" | "pictureFitOpen" | "pictureShapeInjected" | "pictureFitInjected">, view: PictureView, d: PictureDefaults): { shape: PictureShape, fit: PictureFit } {
+  const card = pictureView(n, d)
+  if (view === "open") return { shape: n.pictureShapeOpen ?? card.shape, fit: n.pictureFitOpen ?? card.fit }
+  if (view === "injected") return { shape: n.pictureShapeInjected ?? card.shape, fit: n.pictureFitInjected ?? card.fit }
+  return card
+}
+
+/** The position for one view; the open and included views follow the card's unless given their own */
+export function viewFrame(att: Pick<Attachment, "frame" | "frameOpen" | "frameInjected">, view: PictureView): PictureFrame | undefined {
+  if (view === "open") return att.frameOpen ?? att.frame
+  if (view === "injected") return att.frameInjected ?? att.frame
+  return att.frame
+}
+
 /** width ÷ height for a shape, using the picture's own size for "match" */
 export function shapeRatio(shape: PictureShape, own: { width?: number, height?: number }): number {
   return SHAPES.find((s) => s.id === shape)?.ratio ?? (own.width && own.height ? own.width / own.height : 16 / 9)

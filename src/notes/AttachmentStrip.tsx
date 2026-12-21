@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react"
-import { featuredPictures, type Attachment, type Note, PictureFit, PictureFrame, PictureShape } from "../../shared/model"
+import { featuredPictures, type Attachment, type Note, PictureFit, PictureShape } from "../../shared/model"
 import { IconChevronRight, IconImage, IconTrash, IconX } from "../icons"
 import { useAttachmentUrl } from "../lib/attachments"
-import { FrameEditor } from "./FrameEditor"
-import { pictureVars, pictureView, shapeRatio, usePictureDefaults } from "./pictureOptions"
+import { FrameEditor, type Frames, type ViewChoice } from "./FrameEditor"
+import { pictureVars, viewFrame, viewStyle, shapeRatio, usePictureDefaults, type PictureView } from "./pictureOptions"
 
 /** Lets the viewer frame a picture and set this card's picture shape and fit */
 export interface Framing {
-  onFrame: (id: string, frames: { frame?: PictureFrame, frameOpen?: PictureFrame }) => void
-  onView: (p: Pick<Note, "pictureShape" | "pictureFit" | "pictureShapeOpen" | "pictureFitOpen">) => void
+  onFrame: (id: string, frames: Frames) => void
+  onView: (p: ViewChoice) => void
   /** Swaps a picture for another file, keeping its place in the note */
   onReplace: (id: string, file: File) => Promise<void>
 }
@@ -17,11 +17,11 @@ export interface Framing {
 // Cards show up to four at the top, edge to edge. The editor shows them all
 // with a remove button; clicking one opens it full size.
 
-function Picture({ att, view, shape, fit, maxHeight, onClick, children }: { att: Attachment, view: "card" | "open", shape: PictureShape, fit: PictureFit, maxHeight: number, onClick?: () => void, children?: React.ReactNode }) {
+export function Picture({ att, view, shape, fit, maxHeight, onClick, children }: { att: Attachment, view: PictureView, shape: PictureShape, fit: PictureFit, maxHeight: number, onClick?: () => void, children?: React.ReactNode }) {
   const { url, failed } = useAttachmentUrl(att)
   const match = shape === "match"
   const ratio = shapeRatio(shape, att)
-  const frame = view === "open" ? att.frameOpen ?? att.frame : att.frame
+  const frame = viewFrame(att, view)
   return (
     <figure className="pic" style={{ aspectRatio: String(ratio), maxHeight: match && view === "card" ? maxHeight : undefined, ...pictureVars(att, frame, ratio, fit, match) }} onClick={onClick}>
       {url
@@ -36,9 +36,8 @@ export function AttachmentStrip({ note, compact, onClose, onRemove, framing }: {
   const [open, setOpen] = useState<number | null>(null)
   const defaults = usePictureDefaults()
   const view = compact ? "card" : "open"
-  const card = pictureView(note, defaults)
   // Open, a note follows its card unless it has been given a shape or fit of its own
-  const { shape, fit } = view === "open" ? { shape: note.pictureShapeOpen ?? card.shape, fit: note.pictureFitOpen ?? card.fit } : card
+  const { shape, fit } = viewStyle(note, view, defaults)
   const pics = featuredPictures(note)
   if (!pics.length) return null
   const shown = compact ? pics.slice(0, 4) : pics
