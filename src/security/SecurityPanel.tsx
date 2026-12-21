@@ -3,9 +3,9 @@ import { Modal, type useDialogs } from "../components/Dialogs"
 import { Row, Toggle } from "../components/SettingsDialog"
 import { toast } from "../components/Toasts"
 import { IconLock, IconShield } from "../icons"
-import { deviceUnlockAvailable } from "../lib/crypto/device"
+import { deviceLabel, deviceUnlockAvailable } from "../lib/crypto/device"
 import type { Vault } from "../lib/crypto/vault"
-import { errorMessage, isTauri } from "../lib/platform"
+import { errorMessage, isAndroidApp } from "../lib/platform"
 import type { AppSettings } from "../lib/settings"
 import { NewPassphrase, NewPin, RecoveryKey, UnlockDialog } from "./SecurityDialogs"
 import { useVaultVersion } from "./useVault"
@@ -18,7 +18,7 @@ export function SecurityPanel({ vault, signedIn, settings: s, update, dialogs }:
   useVaultVersion(vault)
   const [sheet, setSheet] = useState<Sheet>(null)
   const [deviceOk, setDeviceOk] = useState(false)
-  useEffect(() => { if (!isTauri) void deviceUnlockAvailable().then(setDeviceOk) }, [])
+  useEffect(() => { void deviceUnlockAvailable().then(setDeviceOk) }, [])
   const anyOpen = vault.encryptedOpen || vault.lockedNotesOpen
   const close = () => setSheet(null)
 
@@ -29,7 +29,7 @@ export function SecurityPanel({ vault, signedIn, settings: s, update, dialogs }:
   const toggleDevice = async (on: boolean) => {
     try {
       if (!on) { await vault.disableDevice(); return }
-      const r = await vault.enableDevice(navigator.platform || "This device")
+      const r = await vault.enableDevice(deviceLabel())
       toast(r.encrypted ? "This device can now unlock locked and encrypted notes" : vault.encryptedOpen
         ? "This device can unlock locked notes. It doesn't support fingerprint unlock for encrypted notes"
         : "This device can unlock locked notes. Unlock encrypted notes first, then turn this on again, to use it for those too", { ms: 7000 })
@@ -79,7 +79,7 @@ export function SecurityPanel({ vault, signedIn, settings: s, update, dialogs }:
       {deviceOk && (
         <>
           <h3 className="settings__heading">Unlock with this device</h3>
-          <Row label="Use Touch ID, Windows Hello or fingerprint" hint="Encrypted notes too, where the browser supports it. Only on this device">
+          <Row label="Use Touch ID, Windows Hello or fingerprint" hint={isAndroidApp ? "Opens locked and encrypted notes. The key stays in this phone's secure hardware" : "Encrypted notes too, where the browser supports it. Only on this device"}>
             <Toggle label="Unlock with fingerprint or face" checked={!!vault.deviceFile} onChange={(v) => void toggleDevice(v)} />
           </Row>
         </>

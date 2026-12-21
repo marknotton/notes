@@ -7,7 +7,7 @@ import {
   changePassphrase, checkPin, createKeys, hashPin, newRecoveryKey, openNote, sealNote, unlockWithPassphrase, unlockWithRecovery,
   type KeyFile, type PinFile
 } from "./crypto"
-import { registerDevice, unlockWithDevice, type DeviceFile } from "./device"
+import { DeviceResetError, deviceHoldsKey, forgetDevice, registerDevice, unlockWithDevice, type DeviceFile } from "./device"
 
 // ── The vault: what's unlocked right now ──────────────────────────────────────
 // Encrypted notes: the data key lives in memory only while unlocked, and is
@@ -159,14 +159,17 @@ export class Vault {
   // ── This device's fingerprint ──
 
   async enableDevice(label: string) {
-    this.device = await registerDevice(label, this.raw, this.file?.keyId ?? null)
-    await this.store.setMeta("device", this.device)
+    const device = await registerDevice(label, this.raw, this.file?.keyId ?? null)
+    this.device = device
+    await this.store.setMeta("device", device)
     this.emit()
-    return { encrypted: !!this.device.wrapped }
+    return { encrypted: deviceHoldsKey(device) }
   }
 
   async disableDevice() {
+    const old = this.device
     this.device = null
+    void forgetDevice(old)
     await this.store.setMeta("device", null)
     this.emit()
   }
@@ -174,7 +177,12 @@ export class Vault {
   /** Fingerprint unlock: opens locked notes, and encrypted ones if this device holds a key copy */
   async unlockDevice() {
     if (!this.device) throw new Error("This device isn't set up for fingerprint unlock")
-    const raw = await unlockWithDevice(this.device)
+    let raw: Uint8Array | null
+    try { raw = await unlockWithDevice(this.device) } catch (e) {
+      // Fingerprints changed (or the phone's key is gone): the saved unlock can never work again
+      if (e instanceof DeviceResetError) await this.disableDevice()
+      throw e
+    }
     this.lockedOpen = true
     if (raw && this.file && this.device.keyId === this.file.keyId) this.open(raw)
     else { this.lastActive = Date.now(); this.emit() }

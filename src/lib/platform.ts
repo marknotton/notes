@@ -102,6 +102,36 @@ export async function copyText(text: string) {
   await navigator.clipboard.writeText(text)
 }
 
+// ── Biometrics (Android app) ──────────────────────────────────────────────────
+// The Android Keystore holds a key that only a fingerprint or face scan can
+// use (see BiometricVaultPlugin.kt). Elsewhere the page uses WebAuthn instead
+// (src/lib/crypto/device.ts).
+
+export class BiometricError extends Error {
+  constructor(public code: string, message: string) { super(message) }
+}
+
+export async function nativeBiometricsAvailable(): Promise<boolean> {
+  if (!isAndroidApp) return false
+  try { return (await native.biometricStatus()).available } catch { return false }
+}
+
+/** Encrypts `secret` under the Keystore key, after one scan. Returns what to store */
+export async function nativeBiometricEnroll(secret: string, aad: string): Promise<{ iv: string, ct: string }> {
+  const r = await native.biometricEnroll({ secret, aad, title: "Turn on fingerprint unlock", subtitle: "Confirm it's you" })
+  if (!r.ok) throw new BiometricError(r.code, r.message)
+  return { iv: r.iv, ct: r.ct }
+}
+
+/** Decrypts what enrol stored, after a scan. The phone's secure hardware refuses without one */
+export async function nativeBiometricUnlock(w: { iv: string, ct: string }, aad: string): Promise<string> {
+  const r = await native.biometricUnlock({ ...w, aad, title: "Unlock Notes", subtitle: "Use your fingerprint or face" })
+  if (!r.ok) throw new BiometricError(r.code, r.message)
+  return r.secret
+}
+
+export const nativeBiometricForget = () => (isAndroidApp ? native.biometricForget().then(() => {}, () => {}) : Promise.resolve())
+
 // ── Shared content (Android share sheet, PWA share target) ───────────────────
 
 const MIME_BY_EXT: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic", heif: "image/heif", avif: "image/avif" }

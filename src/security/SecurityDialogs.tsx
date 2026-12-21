@@ -3,9 +3,9 @@ import type { Note, Sensitivity } from "../../shared/model"
 import { Modal } from "../components/Dialogs"
 import { toast } from "../components/Toasts"
 import { IconCopy, IconDevice, IconEye, IconEyeOff, IconLock, IconShield } from "../icons"
-import { deviceUnlockAvailable } from "../lib/crypto/device"
+import { deviceHoldsKey, deviceUnlockAvailable } from "../lib/crypto/device"
 import type { Vault } from "../lib/crypto/vault"
-import { copyText, errorMessage, isTauri } from "../lib/platform"
+import { copyText, errorMessage } from "../lib/platform"
 import { useVaultVersion } from "./useVault"
 
 export const MIN_PASSPHRASE = 8
@@ -120,9 +120,9 @@ export function UnlockDialog({ vault, need, signedIn, onDone }: { vault: Vault, 
   const [value, setValue] = useState("")
   const { busy, error, setError, run } = useBusy()
   const [deviceOk, setDeviceOk] = useState(false)
-  useEffect(() => { if (!isTauri) void deviceUnlockAvailable().then(setDeviceOk) }, [])
+  useEffect(() => { void deviceUnlockAvailable().then(setDeviceOk) }, [])
   const device = vault.deviceFile
-  const canDevice = deviceOk && !!device && (need === "locked" || !!device.wrapped)
+  const canDevice = deviceOk && !!device && (need === "locked" || deviceHoldsKey(device))
   const done = () => { if (vault.isOpen({ sensitivity: need } as Note)) onDone(true) }
 
   const submit = (e: FormEvent) => {

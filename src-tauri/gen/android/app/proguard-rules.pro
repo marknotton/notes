@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+# Notes: the biometric plugin is found by name and its commands by reflection
+-keep class studio.yello.notes.BiometricVaultPlugin { *; }
+-keep @app.tauri.annotation.InvokeArg class studio.yello.notes.** { *; }

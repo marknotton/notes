@@ -153,6 +153,72 @@ fn read_shared_file(app: AppHandle, name: String) -> Result<tauri::ipc::Response
     Ok(tauri::ipc::Response::new(bytes))
 }
 
+// ── Commands: biometric key release (Android) ─────────────────────────────────
+// The Kotlin side (BiometricVaultPlugin) holds an AES key in the Android
+// Keystore that can only be used after a fingerprint or face scan. These
+// commands pass JSON through; every answer is `{ ok, … }` so a cancelled scan
+// isn't an error. Elsewhere there is no such plugin and the page uses WebAuthn.
+
+#[cfg(target_os = "android")]
+struct BiometricHandle(tauri::plugin::PluginHandle<tauri::Wry>);
+
+#[cfg(target_os = "android")]
+fn biometric_plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
+    tauri::plugin::Builder::<tauri::Wry>::new("biometric-vault")
+        .setup(|app, api| {
+            let handle = api.register_android_plugin("studio.yello.notes", "BiometricVaultPlugin")?;
+            app.manage(BiometricHandle(handle));
+            Ok(())
+        })
+        .build()
+}
+
+/// Runs a Kotlin plugin command on a blocking thread, because the answer only
+/// comes once the person has used their fingerprint.
+#[cfg(target_os = "android")]
+async fn biometric_call(app: AppHandle, command: &'static str, args: serde_json::Value) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<BiometricHandle>()
+            .0
+            .run_mobile_plugin::<serde_json::Value>(command, args)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn biometric_status(_app: AppHandle) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "android")]
+    return biometric_call(_app, "status", serde_json::json!({})).await;
+    #[cfg(not(target_os = "android"))]
+    Ok(serde_json::json!({ "available": false, "reason": "unsupported" }))
+}
+
+#[tauri::command]
+async fn biometric_enroll(_app: AppHandle, _args: serde_json::Value) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "android")]
+    return biometric_call(_app, "enroll", _args).await;
+    #[cfg(not(target_os = "android"))]
+    Err("Biometric unlock isn't available here".into())
+}
+
+#[tauri::command]
+async fn biometric_unlock(_app: AppHandle, _args: serde_json::Value) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "android")]
+    return biometric_call(_app, "unlock", _args).await;
+    #[cfg(not(target_os = "android"))]
+    Err("Biometric unlock isn't available here".into())
+}
+
+#[tauri::command]
+async fn biometric_forget(_app: AppHandle) -> Result<serde_json::Value, String> {
+    #[cfg(target_os = "android")]
+    return biometric_call(_app, "forget", serde_json::json!({})).await;
+    #[cfg(not(target_os = "android"))]
+    Ok(serde_json::json!({ "ok": true }))
+}
+
 // ── Unsaved changes guard ─────────────────────────────────────────────────────
 // The page says when a note has unsaved edits. Quitting or closing the window
 // then asks the page first ("app:quit-requested"), which asks the user and
@@ -303,6 +369,11 @@ pub fn run() {
             .plugin(tauri_plugin_oauth::init());
     }
 
+    #[cfg(target_os = "android")]
+    {
+        builder = builder.plugin(biometric_plugin());
+    }
+
     let app = builder
         .setup(|_app| {
             let _ = APP.set(_app.handle().clone());
@@ -316,7 +387,11 @@ pub fn run() {
             take_pending_share,
             read_shared_file,
             set_unsaved,
-            quit_app
+            quit_app,
+            biometric_status,
+            biometric_enroll,
+            biometric_unlock,
+            biometric_forget
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

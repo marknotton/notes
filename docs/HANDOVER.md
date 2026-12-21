@@ -102,7 +102,7 @@ Core: local-first notes, checklists (undo/redo history, checklists as blocks ins
 
 Accounts/sync: Email+password and Google sign-in (native bridge via system browser + loopback/deep link), outbox sync engine with 3-way merge and conflict copies, groups, invites (`/invite/?id=`), sharing, `readers` maintained by functions, manifest check.
 
-Sensitive notes: Locked (PIN, hidden only) and Encrypted (passphrase + recovery key). **Biometrics:** WebAuthn platform credential (Touch ID/Windows Hello/fingerprint) via `src/lib/crypto/device.ts`; with PRF it unlocks encrypted notes, without PRF only locked notes. Web only (`!isTauri`); the unlock dialog now auto-prompts when set up; Settings > Security toggle "Unlock with fingerprint or face". The native Android biometric plugin (`tauri-plugin-biometric`) is NOT built.
+Sensitive notes: Locked (PIN, hidden only) and Encrypted (passphrase + recovery key). **Biometrics:** WebAuthn platform credential (Touch ID/Windows Hello/fingerprint) via `src/lib/crypto/device.ts`; with PRF it unlocks encrypted notes, without PRF only locked notes. Web only (`!isTauri`); the unlock dialog now auto-prompts when set up; Settings > Security toggle "Unlock with fingerprint or face". **Android app:** native `BiometricVaultPlugin.kt` (own Tauri mobile plugin, registered in `lib.rs`, bridged by `biometric_*` commands, TS in `platform.ts`/`device.ts`): Keystore AES-GCM key needing a biometric scan per use wraps the data key. Needs an Android release; not yet built on a device.
 
 Pictures: resize to 2048px WebP on device, stored in IndexedDB `blobs`, uploaded to Storage `notes/{noteId}/{id}` once the note has synced (rev>0). Per-card + per-open-note shape (16:9, 4:3 (default), 3:2, 1:1, 21:9, match picture) and fit (cover/contain); "Style this picture" dialog (FrameEditor) with drag/zoom/rotate; **one placement rule everywhere** via `pictureVars()` (CSS vars --iw --ih --fx --fy --fz --fr) so card, open note and styling window match. Settings > Cards and pictures sets defaults. Right-click a card picture = PictureMenu. Removing the card picture asks for confirmation. Inline pictures: toolbar picture button / paste / drop into the text; click to get 25/50/75/100%, left/centre/right, drag handle, bin; unused inline attachments are pruned when the note closes (so undo works while editing).
 
@@ -160,7 +160,7 @@ NOT verified: (a) picture upload/cross-device sync after the IAM grant; (b) Back
 - Verify and, if needed, fix picture hosting (§7).
 - The right-click card picture menu and Settings > Cards and pictures only set the card (closed) shape/fit, not the open-view ones.
 - Grid layout caps a card's picture at 120px tall (so its crop differs from the open note); offered to the user, not decided.
-- Native biometric unlock for the Android app (needs `tauri-plugin-biometric`; only when the user asks for an app release).
+- Native biometric unlock for the Android app: code is in main but unreleased and untested on a device.
 - Signed-out phone users can't reach Settings (no avatar; ⌘, is desktop-only). The About dialog on mobile is reachable only from the Settings dialog's version line.
 - Text sizes and inline pictures don't survive in plain-text/Markdown exports as formatting (sizes are dropped; pictures export as the `attachment:` link syntax).
 - Bank cards: only encrypted notes; no "reveal on tap" masking on the open note; clipboard isn't auto-cleared after copy.
