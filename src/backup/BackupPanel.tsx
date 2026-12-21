@@ -9,6 +9,7 @@ import { IconDownload, IconUpload } from "../icons"
 import { NeedsPassword, applyImport, openBackup, previewImport, type ImportResult, type OpenedBackup, type Preview } from "../lib/backup/import"
 import { createBackup, type ExportResult } from "../lib/backup/export"
 import { WrongPassword } from "../lib/backup/container"
+import "../lib/backup/labelStyles"
 import type { Vault } from "../lib/crypto/vault"
 import { firebase } from "../lib/firebase"
 import { errorMessage, saveFile } from "../lib/platform"
@@ -270,6 +271,7 @@ export function BackupPanel({ store, vault, signedIn, groups, settings, update, 
               {preview.sealed > 0 && <li>{plural(preview.sealed, "encrypted note")} {preview.sealed === 1 ? "stays" : "stay"} encrypted</li>}
               {preview.otherKey > 0 && <li className="backup__warn">{plural(preview.otherKey, "encrypted note")} {preview.otherKey === 1 ? "was" : "were"} locked with a different key from this account's. {preview.otherKey === 1 ? "It" : "They"}'ll import but can only be read with the passphrase from when the backup was made</li>}
               {preview.readable > 0 && <li>{plural(preview.readable, "encrypted note")} {preview.readable === 1 ? "was" : "were"} saved as readable text and will be encrypted again with your key</li>}
+              {preview.labelLooks > 0 && <li>The look of {plural(preview.labelLooks, "label")} (colour, icon, background) will be merged in</li>}
               {sum.add + sum.update + sum.copy > 0 && opened.file.counts.shared > 0 && <li className="text-3">{plural(opened.file.counts.shared, "note")} {opened.file.counts.shared === 1 ? "was" : "were"} shared. Sharing isn't restored, so {opened.file.counts.shared === 1 ? "it comes" : "they come"} back as your own</li>}
             </ul>
             {(sum.update + sum.keep + sum.copy + sum.skip + sum.damaged > 0) && (

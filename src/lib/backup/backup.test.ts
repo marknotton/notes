@@ -14,6 +14,7 @@ import { NeedsPassword, applyImport, openBackup, previewImport } from "./import"
 import { createBackup } from "./export"
 import { isProtected, protect, unprotect, WrongPassword } from "./container"
 import { readZip, writeZip, bytesOf } from "./zip"
+import "./labelStyles"
 
 // jsdom's Blob can't be read as bytes; real browsers and Node can
 globalThis.Blob = NodeBlob as unknown as typeof Blob
@@ -233,6 +234,34 @@ describe("export and import", () => {
     await expect(openBackup(out.blob)).rejects.toBeInstanceOf(NeedsPassword)
     await expect(openBackup(out.blob, "wrong")).rejects.toBeInstanceOf(WrongPassword)
     expect((await openBackup(out.blob, "hunter22 hunter22")).file.notes[0].note.title).toBe("Private-ish")
+  })
+})
+
+describe("label styles", () => {
+  it("travel in the backup with their background pictures, and merge back newest first", async () => {
+    const src = await fresh()
+    await src.create({ title: "Tagged", labels: ["home", "work"] })
+    const img = "data:image/webp;base64,AAAA"
+    await src.setMeta("labelStyles", { home: { at: 5, icon: "house", colour: "mint", image: "img1", layout: "list" }, work: { at: 9, colour: "sky" } })
+    await src.setMeta("labelimg:img1", img)
+    const out = await createBackup({ store: src, vault: null, groups: [], settings: null, readable: false })
+    expect(out.file.problems).toEqual([])
+    expect(out.file.extensions.labelStyles).toMatchObject({ styles: { home: { icon: "house", image: "img1" } }, images: { img1: img } })
+
+    const dest = await fresh("u2")
+    await dest.setMeta("labelStyles", { work: { at: 20, colour: "coral" } })   // newer here: kept
+    const opened = await openBackup(out.blob)
+    expect((await previewImport(opened, "merge", { store: dest, vault: null })).labelLooks).toBe(2)
+    await applyImport({ store: dest, vault: null, opened, mode: "merge", includeSettings: false })
+    expect(await dest.getMeta("labelStyles")).toMatchObject({ home: { icon: "house", colour: "mint" }, work: { colour: "coral" } })
+    expect(await dest.getMeta("labelimg:img1")).toBe(img)
+  })
+
+  it("says so when a background picture can't be found", async () => {
+    const src = await fresh()
+    await src.setMeta("labelStyles", { home: { at: 5, image: "lost" } })
+    const out = await createBackup({ store: src, vault: null, groups: [], settings: null, readable: false })
+    expect(out.file.problems[0].message).toContain('"home"')
   })
 })
 

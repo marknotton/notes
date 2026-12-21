@@ -6,7 +6,7 @@ Settings › Backup and restore makes one file with everything and puts it back.
 
 A zip file (`notes-backup-2026-12-21-1400.zip`) holding:
 
-- `backup.json`: every note on this device, including the bin and the archive, with every field (text, checklist items with reminders, colours, backgrounds, pinned width, label-only, outline settings, picture shape and fit settings, picture framing, included notes by id, bank card details, links, labels). Also the label list, the settings from this device, the names of groups, and a report of anything that couldn't be included.
+- `backup.json`: every note on this device, including the bin and the archive, with every field (text, checklist items with reminders, colours, backgrounds, pinned width, label-only, outline settings, picture shape and fit settings, picture framing, included notes by id, bank card details, links, labels). Also the label list, each label's look (icon, colour, background including your own picture, and its cards and pictures settings, under `extensions.labelStyles`), the settings from this device, the names of groups, and a report of anything that couldn't be included.
 - `blobs/<id>`: the picture files, one per picture. Pictures that aren't on this device are downloaded from Storage while backing up.
 - `README.txt`
 
@@ -46,7 +46,7 @@ Turn on "Protect the file with a password" and the whole zip is wrapped as `note
 
 ## Format
 
-`backup.json` is described by `shared/backup.ts` (types, the zod schema, checksums and the import planner, all pure and tested in `shared/backup.test.ts`). `formatVersion` is 1. Readers ignore fields they don't know, so new optional fields don't break old apps; raise the version only for a change old readers can't cope with. Features that keep their own data (label themes and icons, say) register with `registerBackupExtension` in `src/lib/backup/extensions.ts` and their data travels in `extensions` under their key. Labels today are plain text on notes, which the notes already carry, so nothing is registered yet.
+`backup.json` is described by `shared/backup.ts` (types, the zod schema, checksums and the import planner, all pure and tested in `shared/backup.test.ts`). `formatVersion` is 1. Readers ignore fields they don't know, so new optional fields don't break old apps; raise the version only for a change old readers can't cope with. Features that keep their own data (label themes and icons, say) register with `registerBackupExtension` in `src/lib/backup/extensions.ts` and their data travels in `extensions` under their key. Label looks register this way (`src/lib/backup/labelStyles.ts`). They merge back label by label, newest edit winning, and a missing background picture is reported. Label names themselves are plain text on notes, which the notes already carry.
 
 Code: `src/lib/backup/` (`zip.ts`, `container.ts`, `export.ts`, `import.ts`), UI in `src/backup/BackupPanel.tsx`, saving a file in `saveFile` in `src/lib/platform.ts`.
 

@@ -121,7 +121,11 @@ export async function createBackup(o: ExportOptions): Promise<ExportResult> {
   // Anything else that registered itself
   const extensions: Record<string, unknown> = {}
   for (const ext of backupExtensions()) {
-    try { extensions[ext.key] = await ext.collect(store) } catch (e) {
+    try {
+      const got = await ext.collect(store)
+      extensions[ext.key] = got.data
+      for (const m of got.problems ?? []) problems.push({ kind: "extension-failed", noteId: "", message: m })
+    } catch (e) {
       problems.push({ kind: "extension-failed", noteId: "", message: `${ext.key} couldn't be saved (${errorMessage(e)})` })
     }
   }

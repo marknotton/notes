@@ -15,6 +15,8 @@ import { uuid } from "./store/noteStore"
 const META = "labelStyles"
 const IMAGE_LIMIT = 700_000
 
+const live = new Set<LabelStyleStore>()
+
 export class LabelStyleStore {
   private styles: LabelStyles = {}
   private listeners = new Set<() => void>()
@@ -26,6 +28,7 @@ export class LabelStyleStore {
   readonly ready: Promise<void>
 
   constructor(private store: NoteStore) {
+    live.add(this)
     this.ready = this.load()
     if (typeof window !== "undefined") window.addEventListener("online", this.retry)
   }
@@ -50,7 +53,29 @@ export class LabelStyleStore {
     }, () => {})
   }
 
+  /** The running store for a device database, if the board is open (backups use it to read and restore styles) */
+  static forStore(store: NoteStore): LabelStyleStore | undefined { return [...live].find((s) => s.store === store) }
+
+  /** Takes in styles that something else wrote to this device's database (restoring a backup), and sends them on */
+  async reloadFromDevice() {
+    await this.ready
+    this.styles = mergeStyles(this.styles, sanitiseStyles(await this.store.getMeta<LabelStyles>(META)))
+    this.dirty = true
+    await this.persist()
+    this.emit()
+    this.schedulePush()
+  }
+
+  /** Keeps a background picture from a backup here and in your account, under its own id */
+  async importImage(id: string, data: string) {
+    this.images.set(id, data)
+    await this.store.setMeta(`labelimg:${id}`, data)
+    const ref = this.imageRef(id)
+    if (ref) void setDoc(ref, { data }).catch(() => {})
+  }
+
   destroy() {
+    live.delete(this)
     this.unsub?.()
     if (this.timer) clearTimeout(this.timer)
     if (typeof window !== "undefined") window.removeEventListener("online", this.retry)
