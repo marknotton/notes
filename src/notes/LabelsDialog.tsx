@@ -1,11 +1,19 @@
 import { useState } from "react"
 import { IconCheck, IconPencil, IconTrash, IconX } from "../icons"
 import { Modal } from "../components/Dialogs"
+import type { LabelStyleStore } from "../lib/labelStyleStore"
 import type { NoteStore } from "../lib/store/noteStore"
+
+/** Renames a label on every note that has it, and moves its style along with it */
+export async function renameLabel(store: NoteStore, ss: LabelStyleStore, from: string, to: string) {
+  const ids = store.getSnapshot().filter((n) => n.labels.includes(from)).map((n) => n.id)
+  await store.updateMany(ids, (n) => ({ labels: [...new Set(n.labels.map((x) => (x === from ? to : x)))] }))
+  ss.rename(from, to)
+}
 
 // ── Rename or delete labels across every note ────────────────────────────────
 
-export function LabelsDialog({ store, labels, onClose }: { store: NoteStore, labels: string[], onClose: () => void }) {
+export function LabelsDialog({ store, ss, labels, onClose }: { store: NoteStore, ss: LabelStyleStore, labels: string[], onClose: () => void }) {
   const [editing, setEditing] = useState<string | null>(null)
   const [value, setValue] = useState("")
   const [busy, setBusy] = useState(false)
@@ -16,7 +24,7 @@ export function LabelsDialog({ store, labels, onClose }: { store: NoteStore, lab
     to = to.trim()
     if (!to || to === from) { setEditing(null); return }
     setBusy(true)
-    await store.updateMany(notesWith(from), (n) => ({ labels: [...new Set(n.labels.map((x) => (x === from ? to : x)))] }))
+    await renameLabel(store, ss, from, to)
     setBusy(false)
     setEditing(null)
   }

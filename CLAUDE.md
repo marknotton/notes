@@ -26,3 +26,5 @@ Working notes and gotchas for this repo. Keep them short and true.
 - Changing the local IndexedDB stores means raising `DB_VERSION` and adding a `migrate` step in `src/lib/store/db.ts`.
 - Android test builds: Actions › Android test build (pre-release `android-test`) or `yarn android:install`. Both must be signed with the release keystore.
 - Encrypted notes must go through `Vault.save` (`src/lib/crypto/vault.ts`); `NoteStore.put` throws if an encrypted note still has plain text.
+- Label styles (icon, colour, background, cards and pictures) are per account, not on notes: `src/lib/labelStyles.ts` (pure merge, newest `at` wins per label) and `labelStyleStore.ts` (local meta + `users/{uid}/private/labelStyles`, and `labelimg-{id}` docs for uploaded backgrounds, covered by the existing private-folder rule). A reset keeps an empty stamped style so other devices follow. Renaming a label must go through `renameLabel` so its style moves too.
+- Label icons are Lucide (ISC), generated into `src/lib/labelIcons/*.generated.ts` by `scripts/gen-label-icons.mjs` and loaded as lazy chunks. Don't hand-edit them or fetch icons from a CDN.

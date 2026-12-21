@@ -1,5 +1,7 @@
 import type { ReactNode } from "react"
-import { IconArchive, IconCard, IconBell, IconLabel, IconText, IconTrash, IconUsers, IconPencil, IconFolder } from "../icons"
+import { IconArchive, IconCard, IconBell, IconText, IconTrash, IconUsers, IconPencil, IconFolder } from "../icons"
+import { LabelIcon } from "../lib/labelIcons"
+import { inkOf, type LabelStyles } from "../lib/labelStyles"
 import type { View } from "./view"
 
 // ── Navigation ────────────────────────────────────────────────────────────────
@@ -10,6 +12,10 @@ interface Props {
   view: View
   setView: (v: View) => void
   labels: string[]
+  styles: LabelStyles
+  /** Opens the label editor, or the menu for it (right click or long press) */
+  onEditLabel: (label: string) => void
+  onLabelMenu: (label: string, anchor: HTMLElement) => void
   groups: GroupNav[]
   counts: { notes: number, reminders: number, cards: number, archive: number, trash: number }
   collapsed: boolean
@@ -22,7 +28,7 @@ interface Props {
 
 const eq = (a: View, b: View) => JSON.stringify(a) === JSON.stringify(b)
 
-export function Sidebar({ view, setView, labels, groups, counts, collapsed, mobileOpen, onCloseMobile, onEditLabels, onManageGroups, footer }: Props) {
+export function Sidebar({ view, setView, labels, styles, onEditLabel, onLabelMenu, groups, counts, collapsed, mobileOpen, onCloseMobile, onEditLabels, onManageGroups, footer }: Props) {
   const go = (v: View) => { setView(v); onCloseMobile() }
   const item = (v: View, icon: ReactNode, label: string, count?: number) => (
     <button key={label} className={`nav${eq(view, v) ? " is-active" : ""}`} onClick={() => go(v)} title={label} aria-current={eq(view, v) ? "page" : undefined}>
@@ -50,7 +56,20 @@ export function Sidebar({ view, setView, labels, groups, counts, collapsed, mobi
           <span className="panel__label">Labels</span>
           <button className="btn btn--icon btn--sm" aria-label="Edit labels" title="Edit labels" onClick={onEditLabels}><IconPencil /></button>
         </div>
-        {labels.map((l) => item({ kind: "label", label: l }, <IconLabel />, l))}
+        {labels.map((l) => {
+          const v: View = { kind: "label", label: l }
+          const st = styles[l]
+          const active = eq(view, v)
+          return (
+            <div key={l} className={`nav-row${active ? " is-active" : ""}`} onContextMenu={(e) => { e.preventDefault(); onLabelMenu(l, e.currentTarget) }}>
+              <button className={`nav${active ? " is-active" : ""}${st?.colour ? " nav--tinted" : ""}`} onClick={() => go(v)} title={l} aria-current={active ? "page" : undefined}
+                style={st?.colour ? { "--label-ink": inkOf(st.colour) } as React.CSSProperties : undefined}>
+                <LabelIcon name={st?.icon} className="nav__icon" /><span className="nav__label">{l}</span>
+              </button>
+              <button className="btn btn--icon btn--sm nav-row__edit" aria-label={`Edit ${l}`} title="Edit this label's look" onClick={() => onEditLabel(l)}><IconPencil /></button>
+            </div>
+          )
+        })}
 
         <div style={{ height: 10 }} />
         {item({ kind: "archive" }, <IconArchive />, "Archive")}

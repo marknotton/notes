@@ -144,7 +144,7 @@ function Look({ s, update }: { s: AppSettings, update: Props["update"] }) {
   )
 }
 
-function Cards({ s, update }: { s: AppSettings, update: Props["update"] }) {
+export function Cards({ s, update }: { s: AppSettings, update: Props["update"] }) {
   return (
     <>
       <section className="settings__section">

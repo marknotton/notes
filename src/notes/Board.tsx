@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Note } from "../../shared/model"
-import { IconArchive, IconCheckbox, IconFilter, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
+import { IconArchive, IconCheckbox, IconPencil, IconFilter, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
 import { NOTE_COLOURS, colourLabel, colourVar } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import type { AppSettings } from "../lib/settings"
+import { LabelStyleStore } from "../lib/labelStyleStore"
+import { LabelIcon } from "../lib/labelIcons"
+import { effectiveSettings, isStyled } from "../lib/labelStyles"
+import { LabelStyleDialog, useLabelImage } from "./LabelStyleDialog"
+import { labelBoardStyle } from "./labelView"
 import type { NoteStore } from "../lib/store/noteStore"
 import { scheduleReminders } from "../lib/reminders"
 import { Popover, usePopover } from "../components/Popover"
@@ -17,7 +22,7 @@ import { NoteEditor } from "./NoteEditor"
 import { NoteGrid } from "./NoteGrid"
 import { Sidebar, type GroupNav } from "./Sidebar"
 import { AttachmentStore } from "../lib/attachments"
-import { LabelsDialog } from "./LabelsDialog"
+import { LabelsDialog, renameLabel } from "./LabelsDialog"
 import { EMPTY_LIST, NO_FILTERS, allLabels, filterNotes, sections, type Filters, type View } from "./view"
 import { newNote } from "../../shared/model"
 import { uuid } from "../lib/store/noteStore"
@@ -75,6 +80,11 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const [editing, setEditing] = useState<{ note: Note, isNew: boolean } | null>(null)
   const [mobileNav, setMobileNav] = useState(false)
   const [showLabels, setShowLabels] = useState(false)
+  const ss = useMemo(() => new LabelStyleStore(store), [store])
+  useEffect(() => () => ss.destroy(), [ss])
+  const styles = useSyncExternalStore(ss.subscribe, ss.getSnapshot)
+  const [styleFor, setStyleFor] = useState<string | null>(null)
+  const [labelMenu, setLabelMenu] = useState<{ label: string, anchor: HTMLElement } | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
   const colourPop = usePopover()
   const picPop = usePopover()
@@ -208,8 +218,13 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   }, [editing, selected, startNew])
 
   const viewTitle = view.kind === "notes" ? null : view.kind === "label" ? view.label : view.kind === "group" ? groupName(view.groupId) : { reminders: "Reminders", cards: "Cards", archive: "Archive", trash: "Bin", shared: "Shared with others" }[view.kind]
-  const pictureDefaults: PictureDefaults = useMemo(() => ({ shape: settings.pictureShape, fit: settings.pictureFit, maxHeight: settings.pictureMaxHeight, cardWidth: settings.cardWidth }),
-    [settings.pictureShape, settings.pictureFit, settings.pictureMaxHeight, settings.cardWidth])
+  // While you're looking at a label, its own cards and pictures choices lay over the settings
+  const labelStyle = view.kind === "label" ? styles[view.label] : undefined
+  const eff = useMemo(() => effectiveSettings(settings, labelStyle), [settings, labelStyle])
+  const labelImage = useLabelImage(ss, labelStyle?.image)
+  const boardStyle = useMemo(() => labelBoardStyle(labelStyle, eff, labelImage), [labelStyle, eff, labelImage])
+  const pictureDefaults: PictureDefaults = useMemo(() => ({ shape: eff.pictureShape, fit: eff.pictureFit, maxHeight: eff.pictureMaxHeight, cardWidth: eff.cardWidth }),
+    [eff.pictureShape, eff.pictureFit, eff.pictureMaxHeight, eff.cardWidth])
   const filtering = filters.colour || filters.type || filters.hasAttachments || filters.hasLinks
 
   return (
@@ -240,11 +255,11 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       </header>
 
       <div className="app__body">
-        <Sidebar view={view} setView={(v) => { setView(v); setSelected(new Set()) }} labels={labels} groups={hooks.groups} counts={counts}
+        <Sidebar view={view} setView={(v) => { setView(v); setSelected(new Set()) }} labels={labels} styles={styles} onEditLabel={(l) => { setStyleFor(l); setMobileNav(false) }} onLabelMenu={(label, anchor) => setLabelMenu({ label, anchor })} groups={hooks.groups} counts={counts}
           collapsed={!settings.sidebarOpen} mobileOpen={mobileNav} onCloseMobile={() => setMobileNav(false)}
           onEditLabels={() => setShowLabels(true)} onManageGroups={hooks.onManageGroups} footer={hooks.sidebarFooter} />
 
-        <main className="app__main">
+        <main className={`app__main${boardStyle ? " has-label-style" : ""}`} style={boardStyle}>
           {hooks.banner}
           {selected.size > 0 && (
             <div className="selection">
@@ -269,7 +284,13 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
             </div>
           )}
 
-          {viewTitle && <h1 className="view-title">{viewTitle}</h1>}
+          {view.kind === "label" ? (
+            <h1 className="view-title view-title--label">
+              <span className="view-title__icon"><LabelIcon name={labelStyle?.icon} size={22} /></span>
+              <span>{viewTitle}</span>
+              <button className="btn btn--icon btn--sm" aria-label={`Edit ${view.label}`} title="Edit this label's look" onClick={() => setStyleFor(view.label)}><IconPencil /></button>
+            </h1>
+          ) : viewTitle && <h1 className="view-title">{viewTitle}</h1>}
           {view.kind === "trash" && counts.trash > 0 && (
             <div className="banner"><span>Notes in the bin are deleted after 30 days.</span><span className="spacer" />
               <button className="btn btn--sm btn--secondary" onClick={async () => { if (await dialogs.confirm({ title: "Empty the bin?", body: "Every note in the bin will be deleted for good.", danger: true, confirmLabel: "Empty bin" })) void store.purgeTrash() }}>Empty bin</button>
@@ -279,11 +300,11 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
           {secs.map((s) => (
             <section key={s.key} className="board-section">
               {s.title && <h2 className="board-section__title">{s.title}</h2>}
-              <NoteGrid notes={s.notes} layout={settings.layout} cardWidth={settings.cardWidth}
+              <NoteGrid notes={s.notes} layout={eff.layout} cardWidth={eff.cardWidth}
                 render={(n) => {
                   const shown = n.sensitivity === "encrypted" && hooks.reveal ? hooks.reveal(n) : n
                   return <NoteCard note={shown ?? n} actions={actions} selected={selected.has(n.id)} selecting={selected.size > 0}
-                    pending={store.isPending(n.id)} unlocked={!!shown && hooks.isUnlocked(n)} showMeta={settings.showCardMeta} groupNames={groupNames} />
+                    pending={store.isPending(n.id)} unlocked={!!shown && hooks.isUnlocked(n)} showMeta={eff.showCardMeta} groupNames={groupNames} />
                 }} />
             </section>
           ))}
@@ -338,7 +359,28 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
         </Popover>
       )}
 
-      {showLabels && <LabelsDialog store={store} labels={labels} onClose={() => setShowLabels(false)} />}
+      {showLabels && <LabelsDialog store={store} ss={ss} labels={labels} onClose={() => setShowLabels(false)} />}
+      {styleFor && <LabelStyleDialog label={styleFor} ss={ss} settings={settings} onClose={() => setStyleFor(null)} />}
+      {labelMenu && (
+        <Popover anchor={labelMenu.anchor} onClose={() => setLabelMenu(null)}>
+          <div className="menu__label">{labelMenu.label}</div>
+          <button className="menu__item" onClick={() => { setStyleFor(labelMenu.label); setLabelMenu(null) }}><IconPalette /> Edit look…</button>
+          <button className="menu__item" onClick={async () => {
+            const from = labelMenu.label
+            setLabelMenu(null)
+            const to = await dialogs.prompt({ title: "Rename label", initial: from, confirmLabel: "Rename" })
+            if (to && to !== from) { await renameLabel(store, ss, from, to.trim()); if (view.kind === "label" && view.label === from) setView({ kind: "label", label: to.trim() }) }
+          }}><IconPencil /> Rename…</button>
+          {isStyled(styles[labelMenu.label]) && (
+            <button className="menu__item" onClick={() => {
+              const label = labelMenu.label
+              setLabelMenu(null)
+              const before = ss.reset(label, "all")
+              toast("Label put back to the default look", { action: { label: "Undo", run: () => ss.restore(label, before) } })
+            }}><IconRestore /> Reset to default</button>
+          )}
+        </Popover>
+      )}
     </PictureDefaultsContext.Provider>
     </EmbedOpen.Provider>
     </AttachmentStore.Provider>
