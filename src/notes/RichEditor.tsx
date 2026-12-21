@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { Extension } from "@tiptap/core"
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
@@ -25,6 +26,8 @@ import { Popover, usePopover } from "../components/Popover"
 // on desktop, Android and the web. Content is stored as Tiptap JSON.
 
 interface Props {
+  /** Where to draw the toolbar, outside the scrolling text (it stays inline when absent) */
+  toolbarHost?: HTMLElement | null
   value: RichNode | null
   onChange: (doc: RichNode) => void
   placeholder?: string
@@ -55,7 +58,7 @@ const DashLine = Extension.create({
   }
 })
 
-export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages, onIncludeNotes }: Props) {
+export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages, onIncludeNotes, toolbarHost }: Props) {
   const imagesRef = useRef(onImages); imagesRef.current = onImages
   const changing = useRef(false)
   const instance = useRef<Editor | null>(null)
@@ -137,23 +140,28 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
     }
   }, [editor, value])
 
+  /** With a toolbar host the toolbar is drawn there, outside the scrolling text, so it always spans the full width */
+  const inBar = (node: ReactNode) => (toolbarHost ? createPortal(node, toolbarHost) : node)
+
   if (!editor) return null
   if (markdown && !compact) {
     return (
       <div className="rich-editor">
         <MarkdownBox value={value} onChange={onChange} />
-        <div className="rich-toolbar" role="toolbar" aria-label="Markdown view">
-          <span className="text-3">Editing as Markdown</span>
-          <span className="spacer" />
-          <button type="button" className="btn btn--sm btn--secondary" onClick={() => setMarkdown(false)}>Back to formatted text</button>
-        </div>
+        {inBar(
+          <div className="rich-toolbar" role="toolbar" aria-label="Markdown view">
+            <span className="text-3">Editing as Markdown</span>
+            <span className="spacer" />
+            <button type="button" className="btn btn--sm btn--secondary" onClick={() => setMarkdown(false)}>Back to formatted text</button>
+          </div>
+        )}
       </div>
     )
   }
   return (
     <div className={`rich-editor${compact ? " rich-editor--compact" : ""}`}>
       <EditorContent editor={editor} />
-      {!compact && <Toolbar editor={editor} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} onPicture={onImages ? (files) => void place(files) : undefined} onInclude={onIncludeNotes ? () => void include() : undefined} />}
+      {!compact && inBar(<Toolbar editor={editor} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} onPicture={onImages ? (files) => void place(files) : undefined} onInclude={onIncludeNotes ? () => void include() : undefined} />)}
     </div>
   )
 }

@@ -1115,3 +1115,7 @@ html.theming *, html.theming *::before, html.theming *::after {
 
 .editor__relock { padding-inline: 10px; }
 @media (max-width: 760px) { .editor__relock span { display: none } }
+
+/* The formatting toolbar lives outside the scrolling text, so a scrollbar can never narrow it */
+.editor__toolslot:empty { display: none; }
+.editor__toolslot > .rich-toolbar { position: static; margin: 0; }

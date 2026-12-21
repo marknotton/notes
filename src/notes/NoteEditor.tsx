@@ -73,6 +73,7 @@ let skipPop = false
 export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, onRelock, groupNames, onOpenNote }: Props) {
   const [original, setOriginal] = useState(note)
   const [draft, setDraft] = useState(note)
+  const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null)
   const [state, setState] = useState<SaveState>("idle")
   const [error, setError] = useState<string | null>(null)
   const [remoteChanged, setRemoteChanged] = useState(false)
@@ -437,7 +438,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           )}
           {draft.type === "checklist"
             ? <Checklist items={draft.items} onChange={(items) => set({ items })} onPickReminder={pickReminder} />
-            : <RichEditor value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} autoFocus={false} promptForLink={promptForLink} onImages={draft.sensitivity === "encrypted" ? undefined : addInline} onIncludeNotes={pickNotes}
+            : <RichEditor value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} autoFocus={false} promptForLink={promptForLink} onImages={draft.sensitivity === "encrypted" ? undefined : addInline} onIncludeNotes={pickNotes} toolbarHost={toolbarHost}
                 editorRef={editorHooks.setEditor} />}
           {draft.links.length > 0 && (
             <div className="editor__links">
@@ -447,6 +448,8 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         </div>
         </div>
 
+
+        <div className="editor__toolslot" ref={setToolbarHost} />
 
         <div className="editor__bar">
           <div className="editor__tools">
