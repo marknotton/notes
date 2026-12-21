@@ -1,5 +1,9 @@
 # History
 
+## v0.3.2 (2026-12-21)
+
+- Groups explained with clearer sidebar and settings, included notes in the API, a Box block, a Lock button in the editor, backups as one JSON file, and softer page fades.
+
 ## v0.3.1 (2026-12-21)
 
 - Fingerprint and face unlock in the Android app (key held in the phone secure hardware, opens encrypted and bank-card notes), picture shortcuts and tabbed picture styling with an injected view, only show a note in its labels, clickable links and emails, pinned card width, markdown repair, and fixes for included notes and the add button.
