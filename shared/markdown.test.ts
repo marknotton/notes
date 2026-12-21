@@ -90,3 +90,19 @@ describe("pictures in the text", () => {
     expect(back.content?.[1]).toEqual(doc.content[1])
   })
 })
+
+import { dashesToRules, headingsOf } from "./structure"
+describe("structure", () => {
+  it("turns a line of dashes into a divider but leaves text alone", () => {
+    const doc = markdownToRich("Hello\n\n------------------------------\n\nA - B")
+    // the markdown parser already treats the line as a rule; build the typed-as-text case by hand
+    const typed = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "-----------" }] }, { type: "paragraph", content: [{ type: "text", text: "a - b" }] }] }
+    const out = dashesToRules(typed as never)!
+    expect(out.content?.map((n) => n.type)).toEqual(["horizontalRule", "paragraph"])
+    expect(doc.content?.some((n) => n.type === "horizontalRule")).toBe(true)
+  })
+  it("lists only H1 and H2 headings", () => {
+    const h = headingsOf(markdownToRich("# One\n\ntext\n\n## Two\n\n### Three"))
+    expect(h).toEqual([{ level: 1, text: "One" }, { level: 2, text: "Two" }])
+  })
+})

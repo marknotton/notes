@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { Extension } from "@tiptap/core"
 import { EditorContent, useEditor, useEditorState, type Editor } from "@tiptap/react"
 import StarterKit from "@tiptap/starter-kit"
 import { TaskItem, TaskList } from "@tiptap/extension-list"
@@ -6,6 +7,7 @@ import { Placeholder } from "@tiptap/extensions"
 import type { RichNode } from "../../shared/model"
 import { looksLikeMarkdown, markdownToRich } from "../../shared/markdown"
 import { richToMarkdown } from "../../shared/text"
+import { dashesToRules, isDashLine } from "../../shared/structure"
 import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconImage, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
 import { openExternal } from "../lib/platform"
 import { extraExtensions } from "./editorExtensions"
@@ -29,6 +31,21 @@ interface Props {
   onImages?: (files: File[]) => Promise<{ id: string, name: string }[]>
 }
 
+/** Enter on a line that is only dashes turns it into a divider */
+const DashLine = Extension.create({
+  name: "dashLine",
+  addKeyboardShortcuts() {
+    return {
+      Enter: ({ editor }) => {
+        const { $from, empty } = editor.state.selection
+        if (!empty || $from.parent.type.name !== "paragraph" || !isDashLine($from.parent.toJSON() as RichNode)) return false
+        const from = $from.before(), to = $from.after()
+        return editor.chain().insertContentAt({ from, to }, [{ type: "horizontalRule" }, { type: "paragraph" }]).focus().run()
+      }
+    }
+  }
+})
+
 export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages }: Props) {
   const imagesRef = useRef(onImages); imagesRef.current = onImages
   const changing = useRef(false)
@@ -42,11 +59,12 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
       }),
       TaskList,
       NoteImage,
+      DashLine,
       TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder }),
       ...extraExtensions()
     ],
-    content: (value as object | null) ?? "",
+    content: (dashesToRules(value) as object | null) ?? "",
     autofocus: autoFocus ? "end" : false,
     editorProps: {
       attributes: { class: "rich", spellcheck: "true" },
@@ -93,8 +111,8 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
   useEffect(() => {
     if (!editor || changing.current) return
     const cur = JSON.stringify(editor.getJSON())
-    if (cur !== JSON.stringify(value ?? { type: "doc", content: [{ type: "paragraph" }] })) {
-      editor.commands.setContent((value as object | null) ?? "", { emitUpdate: false })
+    if (cur !== JSON.stringify(dashesToRules(value) ?? { type: "doc", content: [{ type: "paragraph" }] })) {
+      editor.commands.setContent((dashesToRules(value) as object | null) ?? "", { emitUpdate: false })
     }
   }, [editor, value])
 

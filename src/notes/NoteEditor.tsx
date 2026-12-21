@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { contentDiffers, same } from "../../shared/merge"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
-import { IconArchive, IconCard, IconBell, IconCopy, IconImage, IconLabel, IconList, IconMore, IconPalette, IconPin, IconSave, IconText, IconTrash, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink } from "../icons"
+import { IconArchive, IconCard, IconBell, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { copyText, errorMessage } from "../lib/platform"
@@ -23,6 +23,8 @@ import { editorHooks } from "./editorHooks"
 import { addImages } from "../lib/attachments"
 import { InlinePictures } from "./NoteImage"
 import { CardPanel } from "./CardPanel"
+import { NoteSettings } from "./NoteSettings"
+import { Outline } from "./Outline"
 
 // ── The note editor ───────────────────────────────────────────────────────────
 // Edits a draft copy. Save (⌘S) writes it to this device straight away; sync
@@ -67,7 +69,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
   const [reminderFor, setReminderFor] = useState<null | { current: number | null, resolve: (v: number | null | undefined) => void }>(null)
   const colourPop = usePopover()
   const labelPop = usePopover()
-  const morePop = usePopover()
+  const [showSettings, setShowSettings] = useState(false)
   const saving = useRef<Promise<void> | null>(null)
   const persisted = useRef(!isNew)
 
@@ -367,6 +369,8 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             onRemove={async () => { if (await dialogs.confirm({ title: "Remove the card details?", body: "The card, its number and its code are removed from this note. The rest of the note stays.", confirmLabel: "Remove", danger: true })) set({ card: null, isCard: false }) }} />
         )}
 
+        <div className={`editor__split${draft.outline ? " has-outline" : ""}`}>
+        {draft.outline && <Outline body={draft.body} />}
         <div className="editor__body">
           {draft.type === "checklist" && (
             <div className="editor__desc">
@@ -382,6 +386,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
               {draft.links.map((l) => <LinkPreviewCard key={l.url} link={l} onRemove={() => set({ links: draft.links.filter((x) => x.url !== l.url) })} />)}
             </div>
           )}
+        </div>
         </div>
 
         <div className="editor__meta">
@@ -401,7 +406,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             {editorHooks.addLink && <button className="btn btn--icon" aria-label="Add a link preview" title="Add a link preview" onClick={() => editorHooks.addLink?.(draft, set, dialogs)}><IconLink /></button>}
             <button className="btn btn--icon" aria-label={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} title={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} onClick={draft.type === "checklist" ? toText : toChecklist}>{draft.type === "checklist" ? <IconText /> : <IconList />}</button>
             <button className="btn btn--icon" aria-label={draft.archived ? "Restore from archive" : "Archive"} title={draft.archived ? "Restore from archive" : "Archive"} onClick={() => set({ archived: !draft.archived })}>{draft.archived ? <IconUnarchive /> : <IconArchive />}</button>
-            <button className="btn btn--icon" aria-label="More" title="More" onClick={(e) => morePop.open(e.currentTarget)}><IconMore /></button>
+            <button className="btn btn--icon" aria-label="Note settings" title="Note settings" onClick={() => setShowSettings(true)}><IconGear /></button>
           </div>
           <span className={`editor__status${state === "error" ? " is-error" : dirty ? " is-dirty" : ""}`} aria-live="polite" title={persisted.current ? formatEdited(draft.updatedAt) : undefined}>
             {dirty && <span className="dot" />} {statusText}
@@ -422,26 +427,36 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           <LabelPicker all={[...new Set([...labels, ...draft.labels])]} selected={draft.labels} onChange={(l) => set({ labels: l })} />
         </Popover>
       )}
-      {morePop.anchor && (
-        <Popover anchor={morePop.anchor} onClose={morePop.close} align="end">
-          {onSensitivity && <button className="menu__item" onClick={() => { morePop.close(); onSensitivity(draft, set) }}><IconShield /> Lock or encrypt…</button>}
-          <button className="menu__item" onClick={() => { morePop.close(); fileInput.current?.click() }}><IconImage /> {featuredPictures(draft).length ? "Change card picture" : "Add card picture"}</button>
-          <button className="menu__item" onClick={() => { morePop.close(); void copyText(noteToClipboard(draft)).then(() => toast("Copied")) }}><IconCopy /> Copy text</button>
-          <button className="menu__item" onClick={() => { morePop.close(); void copyText(tidyCopy(noteToMarkdown(draft))).then(() => toast("Copied as Markdown")) }}><IconCopy /> Copy as Markdown</button>
-          <button className="menu__item" onClick={async () => {
-            morePop.close()
-            const { id: _id, ...rest } = draft
-            await store.create({ ...rest, title: draft.title ? `${draft.title} (copy)` : "", rev: 0, recentOps: [], readers: [], pinned: false, conflictOf: null, items: draft.items.filter((i) => !i.deleted).map((i) => ({ ...i, id: uuid() })) })
-            toast("Note duplicated")
-          }}><IconImage /> Make a copy</button>
-          <div className="menu__sep" />
-          <button className="menu__item menu__item--danger" onClick={async () => {
-            morePop.close()
-            if (persisted.current) { await store.trash(note.id); toast("Moved to bin", { action: { label: "Undo", run: () => void store.restore(note.id) } }) }
-            onDirty(false)
-            onClose()
-          }}><IconTrash /> Move to bin</button>
-        </Popover>
+      {showSettings && (
+        <NoteSettings note={draft} set={set} onClose={() => setShowSettings(false)} reminderText={draft.reminderAt ? formatWhen(draft.reminderAt) : "Set a reminder"}
+          actions={{
+            setReminder: async () => { const t = await pickReminder(draftRef.current.reminderAt); if (t !== undefined) set({ reminderAt: t }) },
+            openColour: (el) => colourPop.open(el),
+            openLabels: (el) => labelPop.open(el),
+            share: onShare && draft.sensitivity !== "encrypted" ? () => { setShowSettings(false); onShare(draftRef.current) } : undefined,
+            sensitivity: onSensitivity ? () => { setShowSettings(false); onSensitivity(draftRef.current, set) } : undefined,
+            addLink: editorHooks.addLink ? () => { setShowSettings(false); editorHooks.addLink?.(draftRef.current, set, dialogs) } : undefined,
+            pictureAdd: () => fileInput.current?.click(),
+            pictureRemove: async () => { if (await dialogs.confirm({ title: "Remove the card picture?", body: "It will be taken off the note.", confirmLabel: "Remove", danger: true })) set({ attachments: draftRef.current.attachments.filter((a) => a.inline) }) },
+            toggleCard: async (on) => {
+              if (on) { addCard(); return }
+              if (await dialogs.confirm({ title: "Remove the card details?", body: "The card, its number and its code are removed from this note. The rest of the note stays.", confirmLabel: "Remove", danger: true })) set({ card: null, isCard: false })
+            },
+            toggleChecklist: (on) => (on ? toChecklist() : toText()),
+            copyText: () => void copyText(noteToClipboard(draftRef.current)).then(() => toast("Copied")),
+            copyMarkdown: () => void copyText(tidyCopy(noteToMarkdown(draftRef.current))).then(() => toast("Copied as Markdown")),
+            duplicate: async () => {
+              const { id: _id, ...rest } = draftRef.current
+              await store.create({ ...rest, title: rest.title ? `${rest.title} (copy)` : "", rev: 0, recentOps: [], readers: [], pinned: false, conflictOf: null, items: rest.items.filter((i) => !i.deleted).map((i) => ({ ...i, id: uuid() })) })
+              toast("Note duplicated")
+            },
+            trash: async () => {
+              setShowSettings(false)
+              if (persisted.current) { await store.trash(note.id); toast("Moved to bin", { action: { label: "Undo", run: () => void store.restore(note.id) } }) }
+              onDirty(false)
+              onClose()
+            }
+          }} />
       )}
       {reminderFor && <ReminderDialog current={reminderFor.current} onDone={(v) => { reminderFor.resolve(v); setReminderFor(null) }} />}
     </div>

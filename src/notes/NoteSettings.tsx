@@ -1,0 +1,115 @@
+import type { ReactNode } from "react"
+import type { Note } from "../../shared/model"
+import { featuredPictures } from "../../shared/model"
+import { Modal } from "../components/Dialogs"
+import { Toggle } from "../components/SettingsDialog"
+import { headingsOf } from "../../shared/structure"
+
+// ── Settings for one note ─────────────────────────────────────────────────────
+// A dialog on top of the open note. Every row says what it does. The buttons in
+// the note's footer are shortcuts to some of these.
+
+export interface NoteSettingsActions {
+  setReminder: () => void
+  openColour: (anchor: HTMLElement) => void
+  openLabels: (anchor: HTMLElement) => void
+  share?: () => void
+  sensitivity?: () => void
+  addLink?: () => void
+  pictureAdd: () => void
+  pictureRemove: () => void
+  toggleCard: (on: boolean) => void
+  toggleChecklist: (on: boolean) => void
+  copyText: () => void
+  copyMarkdown: () => void
+  duplicate: () => void
+  trash: () => void
+}
+
+interface Props { note: Note, set: (p: Partial<Note>) => void, actions: NoteSettingsActions, onClose: () => void, reminderText: string }
+
+function Section({ title, children }: { title: string, children: ReactNode }) {
+  return <section className="nset__section"><h3>{title}</h3>{children}</section>
+}
+
+function Line({ label, hint, children }: { label: string, hint: string, children: ReactNode }) {
+  return (
+    <div className="nset__row">
+      <div><strong>{label}</strong><span className="text-3">{hint}</span></div>
+      <div className="nset__control">{children}</div>
+    </div>
+  )
+}
+
+export function NoteSettings({ note, set, actions, onClose, reminderText }: Props) {
+  const pics = featuredPictures(note).length
+  const headings = headingsOf(note.body).length
+  const encrypted = note.sensitivity === "encrypted"
+  return (
+    <Modal onCancel={onClose} wide className="nset">
+      <h2 className="modal__title">Note settings</h2>
+      <div className="modal__body nset__body">
+        <Section title="Reading">
+          <Line label="Outline sidebar" hint={headings ? `Shows links to this note's headings (H1 and H2) beside the text, like a docs site, so you can jump straight to a section. ${headings} found now.` : "Shows links to this note's headings (H1 and H2) beside the text, like a docs site. Add a heading and it appears."}>
+            <Toggle label="Outline sidebar" checked={!!note.outline} onChange={(outline) => set({ outline })} />
+          </Line>
+          <Line label="Checklist" hint="Turns the note into a list of items you can tick off. Any text you've written stays on top as a description. Switch it off to go back to plain text.">
+            <Toggle label="Checklist" checked={note.type === "checklist"} onChange={actions.toggleChecklist} />
+          </Line>
+        </Section>
+
+        <Section title="Picture and look">
+          <Line label="Card picture" hint="One picture shown at the top of the card and the open note. Pictures inside the text are added with the picture button in the text toolbar.">
+            <button className="btn btn--sm btn--secondary" onClick={actions.pictureAdd}>{pics ? "Change picture" : "Add a picture"}</button>
+            {pics > 0 && <button className="btn btn--sm btn--ghost" onClick={actions.pictureRemove}>Remove</button>}
+          </Line>
+          <Line label="Colour and background" hint="The note's colour on the board, or a pattern or picture behind it.">
+            <button className="btn btn--sm btn--secondary" onClick={(e) => actions.openColour(e.currentTarget)}>Change</button>
+          </Line>
+        </Section>
+
+        <Section title="Organise">
+          <Line label="Pinned" hint="Keeps the note at the top of the board.">
+            <Toggle label="Pinned" checked={note.pinned} onChange={(pinned) => set({ pinned })} />
+          </Line>
+          <Line label="Archived" hint="Tucks the note away without deleting it. Find it again under Archive.">
+            <Toggle label="Archived" checked={note.archived} onChange={(archived) => set({ archived })} />
+          </Line>
+          <Line label="Labels" hint="Group notes by topic. Labels appear in the sidebar.">
+            <button className="btn btn--sm btn--secondary" onClick={(e) => actions.openLabels(e.currentTarget)}>{note.labels.length ? `${note.labels.length} set` : "Add labels"}</button>
+          </Line>
+          <Line label="Reminder" hint="Get a nudge at a time you choose.">
+            <button className="btn btn--sm btn--secondary" onClick={actions.setReminder}>{reminderText}</button>
+          </Line>
+          {actions.share && (
+            <Line label="Sharing" hint="Share this note with people or groups. They can read and edit it. It isn't available for encrypted notes.">
+              <button className="btn btn--sm btn--secondary" onClick={actions.share}>Share…</button>
+            </Line>
+          )}
+          {actions.addLink && (
+            <Line label="Link preview" hint="Adds a card with a title and picture for a web address.">
+              <button className="btn btn--sm btn--secondary" onClick={actions.addLink}>Add a link</button>
+            </Line>
+          )}
+        </Section>
+
+        <Section title="Privacy and cards">
+          <Line label="Privacy" hint={encrypted ? "Encrypted: the text is scrambled on your devices, so only your passphrase opens it. It can't be searched or read by the API." : note.sensitivity === "locked" ? "Locked: hidden behind your PIN on this device. It isn't encrypted." : "Not private. Lock it behind a PIN, or encrypt it so only you can read it."}>
+            {actions.sensitivity && <button className="btn btn--sm btn--secondary" onClick={actions.sensitivity}>{encrypted ? "Manage" : "Lock or encrypt…"}</button>}
+          </Line>
+          <Line label="Bank card" hint={note.card ? "This note shows a card, with its number, expiry and CVV ready to click and copy. Switching it off removes the card details." : encrypted ? "Adds a card laid out like a wallet card, with its number, expiry and CVV ready to click and copy." : "Adds a card laid out like a wallet card. Card details are only kept in encrypted notes, so this asks you to encrypt the note first."}>
+            <Toggle label="Bank card" checked={!!note.card} onChange={actions.toggleCard} />
+          </Line>
+        </Section>
+
+        <Section title="Copy and keep">
+          <Line label="Copy text" hint="Copies the note as plain text, with spaces at the ends trimmed."><button className="btn btn--sm btn--secondary" onClick={actions.copyText}>Copy</button></Line>
+          <Line label="Copy as Markdown" hint="Copies the note with its headings, lists and links as Markdown."><button className="btn btn--sm btn--secondary" onClick={actions.copyMarkdown}>Copy</button></Line>
+          <Line label="Make a copy" hint="Duplicates the note. The copy isn't pinned or shared."><button className="btn btn--sm btn--secondary" onClick={actions.duplicate}>Duplicate</button></Line>
+          <Line label="Move to bin" hint="Removes the note. It stays in the bin for 30 days first."><button className="btn btn--sm btn--danger" onClick={actions.trash}>Move to bin</button></Line>
+        </Section>
+      </div>
+      <div className="modal__actions"><button className="btn btn--primary" onClick={onClose}>Done</button></div>
+    </Modal>
+  )
+}

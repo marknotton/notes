@@ -1,12 +1,14 @@
 import type { ReactNode } from "react"
 import type { Attachment, RichNode } from "../../shared/model"
 import { InlinePicture } from "./NoteImage"
+import { dashesToRules } from "../../shared/structure"
 
 // ── Read-only rich text for cards ─────────────────────────────────────────────
 // Turns Tiptap JSON into plain React elements (text is escaped by React).
 // Stops after `maxBlocks` top-level blocks to keep cards light.
 
-export function RichPreview({ doc, maxBlocks = 12, pictures = [] }: { doc: RichNode | null, maxBlocks?: number, pictures?: Attachment[] }) {
+export function RichPreview({ doc: raw, maxBlocks = 12, pictures = [] }: { doc: RichNode | null, maxBlocks?: number, pictures?: Attachment[] }) {
+  const doc = dashesToRules(raw) ?? null
   if (!doc?.content?.length) return null
   return <div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i, pictures))}</div>
 }

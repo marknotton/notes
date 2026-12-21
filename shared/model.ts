@@ -129,6 +129,8 @@ export interface Note {
   card?: CardDetails | null
   /** Plain marker that this note is a bank card, so the Cards view can find encrypted ones. The details stay encrypted */
   isCard?: boolean
+  /** Show a list of links to the headings beside the text when the note is open */
+  outline?: boolean
   reminderAt: number | null
   attachments: Attachment[]
   links: LinkPreview[]
@@ -191,7 +193,7 @@ export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now(
 /** Fields a writer is allowed to change through content edits */
 export const CONTENT_FIELDS = [
   "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "labels",
-  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard",
+  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard", "outline",
   "reminderAt", "attachments", "links", "conflictOf"
 ] as const
 /** Fields only the owner may change */
