@@ -3,7 +3,7 @@ import { memo, type MouseEvent } from "react"
 import { featuredPictures, isLabelOnly, liveItems, type Note } from "../../shared/model"
 import { IconArchive, IconBell, IconCheckbox, IconLock, IconPalette, IconPin, IconRestore, IconShield, IconTrash, IconUnarchive, IconUsers, IconPaperclip, IconCheck, IconCopy, IconEyeOff } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
-import { RichPreview } from "./RichPreview"
+import { Linkified, RichPreview } from "./RichPreview"
 import { formatWhen, formatEdited } from "./format"
 import { nextReminder } from "./view"
 import { LinkPreviewCard } from "./LinkPreviewCard"
@@ -85,7 +85,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
           {open.slice(0, 8).map((i) => (
             <li key={i.id} style={{ "--indent": i.indent } as React.CSSProperties}>
               <button className="card__check" role="checkbox" aria-checked={false} aria-label={`Tick ${i.text}`} onClick={stop(() => actions.toggleItem(n, i.id))}><IconCheckbox /></button>
-              <span>{i.text || " "}</span>
+              <span>{i.text ? <Linkified text={i.text} /> : " "}</span>
             </li>
           ))}
           {open.length > 8 && <li className="text-3">+ {open.length - 8} more</li>}

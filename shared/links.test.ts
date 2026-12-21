@@ -7,6 +7,10 @@ describe("safeHref", () => {
     for (const h of ["https://a.com/x?y=1", "http://a.com", "mailto:a@b.co", "tel:+441234"]) expect(safeHref(h)).toBe(h)
   })
   it("adds https:// to www. addresses", () => expect(safeHref("www.example.com/a")).toBe("https://www.example.com/a"))
+  it("repairs links saved without a scheme", () => {
+    expect(safeHref("lloydlatchford.co.uk/")).toBe("https://lloydlatchford.co.uk/")
+    expect(safeHref("me@example.com")).toBe("mailto:me@example.com")
+  })
   it("refuses anything else", () => {
     for (const h of ["javascript:alert(1)", " JavaScript:alert(1)", "data:text/html,hi", "/relative", "ftp://x.com", "", null, "https://a.com/ b"]) expect(safeHref(h)).toBeNull()
   })
@@ -19,6 +23,7 @@ describe("findLinks", () => {
   })
   it("leaves trailing punctuation out", () => expect(splitLinks("(https://a.com/x).")).toEqual([{ text: "(" }, { text: "https://a.com/x", href: "https://a.com/x" }, { text: ")." }]))
   it("doesn't pull an email out of a url", () => expect(hrefs("https://u@host.com/p")).toEqual(["https://u@host.com/p"]))
+  it("stops at the bracket of Markdown it didn't parse", () => expect(hrefs("[https://a.com/](https://a.com/)")).toEqual(["https://a.com/", "https://a.com/"]))
   it("ignores plain words", () => expect(findLinks("no links here, just a.b and @handle")).toEqual([]))
 })
 

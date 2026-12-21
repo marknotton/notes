@@ -10,6 +10,9 @@ export function safeHref(href: unknown): string | null {
   const h = href.trim()
   if (!h) return null
   if (/^www\.[^\s]+$/i.test(h)) return `https://${h}`
+  // Saved without a scheme (example.co.uk/page, or me@example.com)
+  if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:[/?#]\S*)?$/i.test(h) && !/\s/.test(h)) return `https://${h}`
+  if (/^[^\s@/:]+@[^\s@/:]+\.[a-z]{2,}$/i.test(h)) return `mailto:${h}`
   const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(h)
   if (!scheme) return null
   // eslint-disable-next-line no-control-regex
@@ -18,7 +21,7 @@ export function safeHref(href: unknown): string | null {
 }
 
 const LINKISH = new RegExp([
-  String.raw`(?<![A-Za-z0-9@./-])(?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?)"'\]]`,
+  String.raw`(?<![A-Za-z0-9@./-])(?:https?:\/\/|www\.)[^\s<>\]]*[^\s<>.,;:!?)"'\]]`,
   String.raw`[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`
 ].join("|"), "gi")
 

@@ -11,7 +11,7 @@ import { Modal } from "../components/Dialogs"
 import type { NoteStore } from "../lib/store/noteStore"
 import { Picture } from "./AttachmentStrip"
 import { usePictureDefaults, viewStyle } from "./pictureOptions"
-import { RichPreview } from "./RichPreview"
+import { Linkified, RichPreview } from "./RichPreview"
 
 // ── Notes inside notes ────────────────────────────────────────────────────────
 // A block in the text that shows another note, live. Only the note's id is kept
@@ -71,7 +71,7 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle
         {items.length > 0 && (
           <div className="rich rich--preview">
             <ul className="rich__tasks">
-              {items.map((i) => <li key={i.id} className={i.done ? "is-done" : ""} style={{ marginLeft: `${i.indent * 1.25}em` }}><span className="rich__tick" aria-hidden>{i.done ? "☑" : "☐"}</span><div>{i.text}</div></li>)}
+              {items.map((i) => <li key={i.id} className={i.done ? "is-done" : ""} style={{ marginLeft: `${i.indent * 1.25}em` }}><span className="rich__tick" aria-hidden>{i.done ? "☑" : "☐"}</span><div><Linkified text={i.text} /></div></li>)}
             </ul>
           </div>
         )}

@@ -34,7 +34,7 @@ function block(n: RichNode, key: number | string, pictures: Attachment[]): React
     case "horizontalRule": return <hr key={key} />
     case "noteImage": return <div key={key} className={`noteimg-wrap noteimg-wrap--preview noteimg-wrap--${String(n.attrs?.align ?? "center")}`}><InlinePicture att={pictures.find((a) => a.id === n.attrs?.attachmentId)} width={Number(n.attrs?.width ?? 100)} align={String(n.attrs?.align ?? "center")} alt={String(n.attrs?.alt ?? "")} /></div>
     case "noteEmbed": { const r = embedRef(n); return <IncludedNote key={key} noteId={r.noteId} snapshot={r.title} showTitle={r.showTitle} /> }
-    case "linkCard": return <p key={key} className="rich__linkline">🔗 {String(n.attrs?.title || n.attrs?.url || "")}</p>
+    case "linkCard": { const href = safeHref(n.attrs?.url); const label = String(n.attrs?.title || n.attrs?.url || ""); return <p key={key} className="rich__linkline">🔗 {href ? <Anchor href={href}>{label}</Anchor> : label}</p> }
     default: return n.content ? <div key={key}>{kids()}</div> : null
   }
 }
@@ -46,6 +46,11 @@ function Anchor({ href, children }: { href: string, children: ReactNode }) {
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openExternal(href) }}
       onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation() }}>{children}</a>
   )
+}
+
+/** Plain text (checklist items, say) with its web addresses and emails made clickable */
+export function Linkified({ text }: { text: string }) {
+  return <>{splitLinks(text).map((r, i) => r.href ? <Anchor key={i} href={r.href}>{r.text}</Anchor> : r.text)}</>
 }
 
 function inline(nodes: RichNode[] | undefined): ReactNode {

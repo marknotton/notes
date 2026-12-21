@@ -22,7 +22,7 @@ const INLINE: { re: RegExp, make: (m: RegExpExecArray, marks: Mark[]) => RichNod
   { re: /~~(?=\S)(.+?)(?<=\S)~~/, make: (m, marks) => inline(m[1], [...marks, { type: "strike" }]) },
   { re: /\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?!\*)|(?<![A-Za-z0-9_])_(?=[^\s_])(.+?)(?<=[^\s_])_(?![A-Za-z0-9_])/, make: (m, marks) => inline(m[1] ?? m[2], [...marks, { type: "italic" }]) },
   // Bare web addresses, www. addresses and emails
-  { re: new RegExp(String.raw`(?<![A-Za-z0-9@./-])(?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?)"'\]]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`, "i"), make: (m, marks) => { const l = findLinks(m[0])[0]; return text(m[0], l ? [...marks, { type: "link", attrs: { href: l.href } }] : marks) } }
+  { re: new RegExp(String.raw`(?<![A-Za-z0-9@./-])(?:https?:\/\/|www\.)[^\s<>\]]*[^\s<>.,;:!?)"'\]]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`, "i"), make: (m, marks) => { const l = findLinks(m[0])[0]; return text(m[0], l ? [...marks, { type: "link", attrs: { href: l.href } }] : marks) } }
 ]
 
 const text = (t: string, marks: Mark[]): RichNode[] =>
