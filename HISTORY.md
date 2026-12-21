@@ -1,5 +1,9 @@
 # History
 
+## v0.3.1 (2026-12-21)
+
+- Fingerprint and face unlock in the Android app (key held in the phone secure hardware, opens encrypted and bank-card notes), picture shortcuts and tabbed picture styling with an injected view, only show a note in its labels, clickable links and emails, pinned card width, markdown repair, and fixes for included notes and the add button.
+
 ## v0.3.0 (2026-12-21)
 
 - Pictures: separate card and open-note framing, and inline pictures in notes. Bank cards, an outline sidebar, small/large/huge text sizes and note settings. Back button handling, a sync status popover, note links with Copy note ID, and Copy debug info in About. The Android app now has the Notes icon, and the version shows in Settings on phones too.
