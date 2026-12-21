@@ -1,5 +1,9 @@
 # History
 
+## v0.3.0 (2026-12-21)
+
+- Pictures: separate card and open-note framing, and inline pictures in notes. Bank cards, an outline sidebar, small/large/huge text sizes and note settings. Back button handling, a sync status popover, note links with Copy note ID, and Copy debug info in About. The Android app now has the Notes icon, and the version shows in Settings on phones too.
+
 ## v0.2.6 (2026-12-17)
 
 - Settings is now in the sidebar; pictures have a per-card shape (16:9 by default, or match the picture) and fit; new picture framing panel; Mac app is Apple silicon only
