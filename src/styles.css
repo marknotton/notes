@@ -546,7 +546,7 @@ html:has(.page) body { overflow: auto; }
 .rich h3 { font-size: 1.05em; font-weight: 700; }
 /* A subheading opens with a thin rule across the full width, unless it's first or a divider already sits above it */
 :is(.rich, .rich-box) > h2:not(:first-child) { margin-top: 1.3em; padding-top: .55em; border-top: 1px solid var(--border-strong); }
-:is(.rich, .rich-box) > hr + h2 { margin-top: .45em; padding-top: 0; border-top: 0; }
+:is(.rich, .rich-box) > hr + h2:not(:first-child) { margin-top: .45em; padding-top: 0; border-top: 0; }
 :is(.rich, .rich-box) > p:has(> br:only-child) + h2 { margin-top: .45em; }
 /* A box around content: see-through white, so the note's colour shows through a little */
 .rich-box { background: rgba(255, 255, 255, .55); border: 1px solid rgba(0, 0, 0, .08); border-radius: 14px; padding: 12px 14px; }
@@ -1119,3 +1119,6 @@ html.theming *, html.theming *::before, html.theming *::after {
 /* The formatting toolbar lives outside the scrolling text, so a scrollbar can never narrow it */
 .editor__toolslot:empty { display: none; }
 .editor__toolslot > .rich-toolbar { position: static; margin: 0; }
+/* Inside an included note, dividers are a touch stronger, so its headings read as nested rather than the host's own */
+.embed .rich--preview hr { border-top: 2px solid color-mix(in srgb, var(--text) 34%, transparent); }
+.embed .rich--preview > :not(hr) + h2, .embed .rich--preview .rich-box > :not(hr) + h2 { border-top: 2px solid color-mix(in srgb, var(--text) 34%, transparent); }
