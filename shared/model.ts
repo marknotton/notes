@@ -95,6 +95,14 @@ export interface CardDetails {
 
 export const BLANK_CARD: CardDetails = { holder: "", nickname: "", issuer: "", number: "", expiry: "", cvv: "", network: "mastercard", icon: "", theme: "sunset", virtual: false }
 
+export type PinnedWidth = "normal" | "wide" | "full"
+
+/** How many columns a note takes on the board, given how many fit. Only pinned notes can be wider than one */
+export function columnSpan(n: Pick<Note, "pinned" | "pinnedWidth">, columns: number): number {
+  if (!n.pinned || columns < 2) return 1
+  return n.pinnedWidth === "full" ? columns : n.pinnedWidth === "wide" ? Math.min(2, columns) : 1
+}
+
 export interface Cipher { v: 1, iv: string, ct: string, keyId: string }
 
 export interface Note {
@@ -133,6 +141,11 @@ export interface Note {
   outline?: boolean
   /** The title this note goes by in another note's outline sidebar when it's included there. Empty means its own title */
   outlineTitle?: string
+  /**
+   * How wide a pinned card is on the board: normal (one column), wide (two) or full (the whole row).
+   * Only honoured while the note is pinned, but kept if it's unpinned, so pinning it again brings it back
+   */
+  pinnedWidth?: PinnedWidth | null
   reminderAt: number | null
   attachments: Attachment[]
   links: LinkPreview[]
@@ -195,7 +208,7 @@ export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now(
 /** Fields a writer is allowed to change through content edits */
 export const CONTENT_FIELDS = [
   "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "labels",
-  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard", "outline", "outlineTitle",
+  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard", "outline", "outlineTitle", "pinnedWidth",
   "reminderAt", "attachments", "links", "conflictOf"
 ] as const
 /** Fields only the owner may change */

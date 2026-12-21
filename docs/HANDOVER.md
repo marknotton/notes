@@ -80,7 +80,7 @@ tests/rules/    Firestore rules tests (emulator)
 
 Key fields: `id, ownerUid, type ("text"|"checklist"), title, body (Tiptap JSON RichNode), bodyText, items (ChecklistItem[]), colour, background, labels, pinned, archived, trashedAt, deletedAt (tombstone), sensitivity ("none"|"locked"|"encrypted"), cipher, reminderAt, attachments (Attachment[]), links, groupIds (<=5), sharedWith, people, readers (server-maintained), rev, recentOps, createdAt, updatedAt, updatedBy, conflictOf`.
 
-Added this session (all optional, in `CONTENT_FIELDS` and merge `SCALARS`): `pictureShape, pictureFit, pictureShapeOpen, pictureFitOpen` (per-note card/open picture shape+fit; null = follow defaults/card), `card` (CardDetails), `isCard` (plain marker, so encrypted card notes can be found), `outline` (show the heading sidebar).
+Added this session (all optional, in `CONTENT_FIELDS` and merge `SCALARS`): `pictureShape, pictureFit, pictureShapeOpen, pictureFitOpen` (per-note card/open picture shape+fit; null = follow defaults/card), `card` (CardDetails), `isCard` (plain marker, so encrypted card notes can be found), `outline` (show the heading sidebar), `pinnedWidth` (normal/wide/full; only honoured while pinned; masonry bands in NoteGrid.tsx, `columnSpan` in model.ts).
 
 `Attachment`: `id,name,mime,size,path,width?,height?,frame?,frameOpen?,inline?`. `frame/frameOpen` = {x,y (% of picture), zoom, rotate}. `inline: true` = a picture placed inside the text (not the card's featured picture). `featuredPictures(n)` = attachments where !inline. A card has ONE featured picture; others are inline.
 

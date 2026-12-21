@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { mergeNotes, mergeItems, mergeSet } from "./merge"
-import { newNote, type ChecklistItem, type Note } from "./model"
+import { columnSpan, newNote, type ChecklistItem, type Note } from "./model"
 import { embedNode } from "./embeds"
 import { noteToMarkdown, richToText, searchScore, searchTerms, textToRich } from "./text"
 
@@ -144,5 +144,27 @@ describe("attachments", () => {
     const { merged } = mergeNotes(base, local, remote)
     expect(merged.title).toBe("Edited")
     expect(merged.attachments[0].path).toBe("notes/n/p1")
+  })
+})
+
+describe("pinnedWidth", () => {
+  it("merges independently of other changes, and a missing value equals null", () => {
+    const b = base({ pinned: true })
+    const { merged } = mergeNotes(b, { ...b, pinnedWidth: "wide" }, { ...b, title: "Dash" })
+    expect(merged.pinnedWidth).toBe("wide")
+    expect(merged.title).toBe("Dash")
+    const same2 = mergeNotes(b, { ...b, pinnedWidth: null }, { ...b, pinnedWidth: "full" })
+    expect(same2.merged.pinnedWidth).toBe("full")
+  })
+})
+
+describe("columnSpan", () => {
+  it("only widens pinned notes and never beyond the columns available", () => {
+    expect(columnSpan({ pinned: true, pinnedWidth: "wide" }, 4)).toBe(2)
+    expect(columnSpan({ pinned: true, pinnedWidth: "full" }, 4)).toBe(4)
+    expect(columnSpan({ pinned: true, pinnedWidth: "wide" }, 1)).toBe(1)
+    expect(columnSpan({ pinned: true, pinnedWidth: "full" }, 1)).toBe(1)
+    expect(columnSpan({ pinned: false, pinnedWidth: "full" }, 4)).toBe(1)
+    expect(columnSpan({ pinned: true }, 4)).toBe(1)
   })
 })

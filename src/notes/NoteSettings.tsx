@@ -85,6 +85,13 @@ export function NoteSettings({ note, set, actions, onClose, reminderText }: Prop
           <Line label="Pinned" hint="Keeps the note at the top of the board.">
             <Toggle label="Pinned" checked={note.pinned} onChange={(pinned) => set({ pinned })} />
           </Line>
+          <Line label="Pinned card width" hint={note.pinned ? "How wide this card is on the board: one column, two columns, or the whole row. Handy for a master or dashboard note. On a narrow screen it just fills the width." : "Pin the note first. A pinned card can be made wider than the others on the board."}>
+            <div className="segmented" role="group" aria-label="Pinned card width">
+              {([["normal", "Normal"], ["wide", "Wide"], ["full", "Full width"]] as const).map(([v, t]) => (
+                <button key={v} type="button" disabled={!note.pinned} aria-pressed={(note.pinnedWidth ?? "normal") === v} onClick={() => set({ pinnedWidth: v === "normal" ? null : v })}>{t}</button>
+              ))}
+            </div>
+          </Line>
           <Line label="Archived" hint="Tucks the note away without deleting it. Find it again under Archive.">
             <Toggle label="Archived" checked={note.archived} onChange={(archived) => set({ archived })} />
           </Line>

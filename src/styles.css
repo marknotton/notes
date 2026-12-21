@@ -479,7 +479,11 @@ html:has(.page) body { overflow: auto; }
 .board__col { display: grid; gap: var(--gap); align-content: start; min-width: 0; }
 .board--grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card-w), 1fr)); gap: var(--gap); }
 .board--grid .board__cell > .card { height: 240px; overflow: hidden; }
-.board--list { display: grid; gap: calc(var(--gap) * .7); max-width: 720px; margin: 0 auto; }
+.board--list { display: grid; gap: calc(var(--gap) * .7); justify-items: center; }
+.board--list > * { width: 100%; max-width: 720px; }
+.board--list > .board__cell--wide { max-width: 960px; }
+.board--list > .board__cell--full { max-width: none; }
+.board__bands { display: grid; gap: var(--gap); }
 
 /* Cards */
 .card {
