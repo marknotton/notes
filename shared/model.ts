@@ -153,6 +153,8 @@ export interface Note {
   outline?: boolean
   /** The title this note goes by in another note's outline sidebar when it's included there. Empty means its own title */
   outlineTitle?: string
+  /** On a master note: list the subheadings (H2) of included notes under each one in the outline sidebar */
+  outlineNested?: boolean
   /**
    * How wide a pinned card is on the board: normal (one column), wide (two) or full (the whole row).
    * Only honoured while the note is pinned, but kept if it's unpinned, so pinning it again brings it back
@@ -220,7 +222,7 @@ export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now(
 /** Fields a writer is allowed to change through content edits */
 export const CONTENT_FIELDS = [
   "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "pictureShapeInjected", "pictureFitInjected", "pictureHiddenInjected", "labels",
-  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard", "outline", "outlineTitle", "pinnedWidth", "labelOnly",
+  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard", "outline", "outlineTitle", "outlineNested", "pinnedWidth", "labelOnly",
   "reminderAt", "attachments", "links", "conflictOf"
 ] as const
 /** Fields only the owner may change */

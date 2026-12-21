@@ -20,7 +20,7 @@ import type { ChecklistItem, Note } from "./model"
 
 const SCALARS = [
   "type", "title", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "pictureShapeInjected", "pictureFitInjected", "pictureHiddenInjected", "pinned", "archived", "trashedAt",
-  "deletedAt", "sensitivity", "reminderAt", "conflictOf", "card", "isCard", "outline", "outlineTitle", "pinnedWidth", "labelOnly"
+  "deletedAt", "sensitivity", "reminderAt", "conflictOf", "card", "isCard", "outline", "outlineTitle", "outlineNested", "pinnedWidth", "labelOnly"
 ] as const
 
 const SETS = ["labels", "groupIds", "sharedWith"] as const

@@ -421,7 +421,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         )}
 
         <div className={`editor__split${draft.outline ? " has-outline" : ""}`}>
-        {draft.outline && <Outline body={draft.body} store={store} hostId={draft.id} />}
+        {draft.outline && <Outline body={draft.body} store={store} hostId={draft.id} nested={!!draft.outlineNested} />}
         <div className="editor__body">
           {phone && pictures}
           {draft.type === "checklist" && (

@@ -11,18 +11,19 @@ import { EmbedTrail, IncludedNote } from "./NoteEmbed"
 // Turns Tiptap JSON into plain React elements (text is escaped by React).
 // Stops after `maxBlocks` top-level blocks to keep cards light.
 
-export function RichPreview({ doc: raw, maxBlocks = 12, pictures = [], hostId }: { doc: RichNode | null, maxBlocks?: number, pictures?: Attachment[], hostId?: string }) {
+export function RichPreview({ doc: raw, maxBlocks = 12, pictures = [], hostId, exact }: { doc: RichNode | null, maxBlocks?: number, pictures?: Attachment[], hostId?: string, exact?: boolean }) {
   const doc = dashesToRules(raw) ?? null
   if (!doc?.content?.length) return null
-  const view = <div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i, pictures))}</div>
+  const view = <div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i, pictures, exact))}</div>
   // The note this text belongs to, so a note that includes itself is stopped
   return hostId ? <EmbedTrail.Provider value={[hostId]}>{view}</EmbedTrail.Provider> : view
 }
 
-function block(n: RichNode, key: number | string, pictures: Attachment[]): ReactNode {
-  const kids = () => n.content?.map((c, i) => block(c, i, pictures))
+function block(n: RichNode, key: number | string, pictures: Attachment[], exact?: boolean): ReactNode {
+  const kids = () => n.content?.map((c, i) => block(c, i, pictures, exact))
   switch (n.type) {
-    case "paragraph": return <p key={key}>{inline(n.content)}</p>
+    // An empty paragraph is a blank line. Cards let it collapse; an included note keeps it, as the note itself does
+    case "paragraph": return <p key={key}>{n.content?.length || !exact ? inline(n.content) : <br />}</p>
     case "heading": { const H = (`h${Math.min(3, Number(n.attrs?.level ?? 1))}`) as "h1"; return <H key={key}>{inline(n.content)}</H> }
     case "bulletList": return <ul key={key}>{kids()}</ul>
     case "orderedList": return <ol key={key} start={Number(n.attrs?.start ?? 1)}>{kids()}</ol>

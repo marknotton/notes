@@ -61,7 +61,7 @@ export function richToMarkdown(node: RichNode | null | undefined): string {
       case "orderedList": { const c = { i: Number(n.attrs?.start ?? 1) }; n.content?.forEach((li) => listItem(li, prefix, `${c.i++}. `)); break }
       case "linkCard": lines.push(`${prefix}[${String(n.attrs?.title ?? n.attrs?.url ?? "")}](${String(n.attrs?.url ?? "")})`); break
       case "noteImage": lines.push(`${prefix}![${String(n.attrs?.alt ?? "")}](attachment:${String(n.attrs?.attachmentId ?? "")} "w=${Number(n.attrs?.width ?? 100)} a=${String(n.attrs?.align ?? "center")}")`); break
-      case "noteEmbed": lines.push(`${prefix}![${String(n.attrs?.title ?? "").replace(/[[\]]/g, "")}](note:${String(n.attrs?.noteId ?? "")}${n.attrs?.showTitle === false ? ' "title=0"' : ""})`); break
+      case "noteEmbed": lines.push(`${prefix}![${String(n.attrs?.title ?? "").replace(/[[\]]/g, "")}](note:${String(n.attrs?.noteId ?? "")}${n.attrs?.hideTitle === true ? ' "title=0"' : ""})`); break
       case "image": lines.push(`![${String(n.attrs?.alt ?? "")}](${String(n.attrs?.src ?? "")})`); break
       default: if (n.content) n.content.forEach((c) => block(c, prefix, ordered))
     }

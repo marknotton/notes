@@ -15,7 +15,8 @@ export function dashesToRules(doc: RichNode | null | undefined): RichNode | null
 }
 
 export interface Heading {
-  level: 1 | 2
+  /** 3 is a subheading of an included note, listed under that note when the master asks for it */
+  level: 1 | 2 | 3
   text: string
   /** The id of the note this entry stands for, when it's an included note rather than a heading */
   noteId?: string
@@ -31,13 +32,18 @@ export function outlineName(n: Note | undefined, snapshot = ""): string {
  * way to look notes up, each note included at the top level gets an entry too,
  * in its place among the headings, at the same level as a subheading (unreadable ones are left out).
  */
-export function headingsOf(doc: RichNode | null | undefined, get?: (id: string) => Note | undefined, hostId?: string): Heading[] {
+export function headingsOf(doc: RichNode | null | undefined, get?: (id: string) => Note | undefined, hostId?: string, nested = false): Heading[] {
   const out: Heading[] = []
   for (const n of doc?.content ?? []) {
     if (n.type === EMBED_NODE) {
       if (!get) continue
       const ref = embedRef(n), src = get(ref.noteId)
-      if (ref.noteId !== hostId && !whyNotIncludable(src)) out.push({ level: 2, text: outlineName(src, ref.title), noteId: ref.noteId })
+      if (ref.noteId === hostId || whyNotIncludable(src)) continue
+      out.push({ level: 2, text: outlineName(src, ref.title), noteId: ref.noteId })
+      if (nested) for (const c of src!.body?.content ?? []) {
+        const text = c.type === "heading" && Number(c.attrs?.level ?? 1) === 2 ? textOf(c).trim() : ""
+        if (text) out.push({ level: 3, text, noteId: ref.noteId })
+      }
       continue
     }
     if (n.type !== "heading") continue

@@ -65,9 +65,9 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle
             {pics.map((a) => <Picture key={a.id} att={a} view="injected" shape={style.shape} fit={style.fit} maxHeight={defaults.maxHeight} />)}
           </div>
         )}
-        {showTitle && title && <h3 className="embed__title">{title}</h3>}
+        {showTitle && title && <div className="embed__title" role="heading" aria-level={1}>{title}</div>}
         {!showTitle && title && onShowTitle && <p className="embed__titlehint text-3" contentEditable={false}>Title hidden. <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onShowTitle}>Show “{title}”</button></p>}
-        {hasBody && <RichPreview doc={n.body} maxBlocks={Infinity} pictures={n.attachments} />}
+        {hasBody && <RichPreview doc={n.body} maxBlocks={Infinity} pictures={n.attachments} exact />}
         {items.length > 0 && (
           <div className="rich rich--preview">
             <ul className="rich__tasks">
@@ -90,13 +90,13 @@ export const NoteEmbed = Node.create({
   draggable: true,
   selectable: true,
   addAttributes() {
-    return { noteId: { default: "" }, title: { default: "" }, showTitle: { default: true } }
+    return { noteId: { default: "" }, title: { default: "" }, hideTitle: { default: false } }
   },
   parseHTML() {
-    return [{ tag: "div[data-note-embed]", getAttrs: (el) => ({ noteId: (el as HTMLElement).dataset.noteEmbed, title: (el as HTMLElement).dataset.title ?? "", showTitle: (el as HTMLElement).dataset.showTitle !== "false" }) }]
+    return [{ tag: "div[data-note-embed]", getAttrs: (el) => ({ noteId: (el as HTMLElement).dataset.noteEmbed, title: (el as HTMLElement).dataset.title ?? "", hideTitle: (el as HTMLElement).dataset.hideTitle === "true" }) }]
   },
   renderHTML({ node }) {
-    return ["div", { "data-note-embed": node.attrs.noteId, "data-title": node.attrs.title, "data-show-title": String(node.attrs.showTitle) }]
+    return ["div", { "data-note-embed": node.attrs.noteId, "data-title": node.attrs.title, "data-hide-title": String(node.attrs.hideTitle) }]
   },
   addNodeView() { return ReactNodeViewRenderer(NoteEmbedView) }
 })
@@ -122,13 +122,13 @@ function NoteEmbedView({ node, selected, updateAttributes, deleteNode, editor, g
 
   return (
     <NodeViewWrapper className={`embed-wrap${selected ? " is-selected" : ""}`} data-drag-handle>
-      <IncludedNote noteId={ref.noteId} snapshot={ref.title} showTitle={ref.showTitle} editing onShowTitle={() => updateAttributes({ showTitle: true })} />
+      <IncludedNote noteId={ref.noteId} snapshot={ref.title} showTitle={ref.showTitle} editing onShowTitle={() => updateAttributes({ hideTitle: false })} />
       {selected && (
         <div className="embed-bar" contentEditable={false} onMouseDown={(e) => e.preventDefault()}>
           <button type="button" aria-label="Move up" title="Move up" onClick={() => move(-1)}><IconArrowUp /></button>
           <button type="button" aria-label="Move down" title="Move down" onClick={() => move(1)}><IconArrowDown /></button>
           <span className="embed-bar__sep" />
-          <button type="button" className={ref.showTitle ? "is-on" : ""} aria-pressed={ref.showTitle} onClick={() => updateAttributes({ showTitle: !ref.showTitle })}>Title</button>
+          <button type="button" className={ref.showTitle ? "is-on" : ""} aria-pressed={ref.showTitle} onClick={() => updateAttributes({ hideTitle: ref.showTitle })}>Title</button>
           {open && <button type="button" onClick={() => open(ref.noteId)}>Open note</button>}
           <span className="embed-bar__sep" />
           <button type="button" aria-label="Remove from this note" title="Remove from this note (the note itself stays)" onClick={() => deleteNode()}><IconTrash /></button>

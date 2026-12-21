@@ -17,12 +17,13 @@ export const EMBED_NODE = "noteEmbed"
 export interface EmbedRef { noteId: string, title: string, showTitle: boolean }
 
 export function embedNode(noteId: string, title = "", showTitle = true): RichNode {
-  return { type: EMBED_NODE, attrs: { noteId, title: title.slice(0, 200), showTitle } }
+  return { type: EMBED_NODE, attrs: { noteId, title: title.slice(0, 200), hideTitle: !showTitle } }
 }
 
 /** The note a block points at, with its other settings read safely */
 export function embedRef(n: RichNode): EmbedRef {
-  return { noteId: String(n.attrs?.noteId ?? ""), title: String(n.attrs?.title ?? ""), showTitle: n.attrs?.showTitle !== false }
+  return { noteId: String(n.attrs?.noteId ?? ""), title: String(n.attrs?.title ?? ""), // Shown unless the include was explicitly told to hide it. (Older blocks stored a "showTitle" flag instead; it is ignored, so they show)
+    showTitle: n.attrs?.hideTitle !== true }
 }
 
 /** Ids of the notes a document includes, in order, each once */

@@ -26,6 +26,11 @@ describe("mergeNotes", () => {
     expect(merged.title).toBe("Engine bay")
   })
 
+  it("merges the nested outline switch like any other field", () => {
+    const b = base()
+    expect(mergeNotes(b, { ...b, outlineNested: true }, { ...b, title: "x" }).merged.outlineNested).toBe(true)
+  })
+
   it("lets the write being applied win when both change the same field", () => {
     const b = base({ title: "A" })
     const { merged } = mergeNotes(b, { ...b, title: "Local" }, { ...b, title: "Remote" })

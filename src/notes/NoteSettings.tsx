@@ -58,6 +58,9 @@ export function NoteSettings({ note, set, actions, onClose, reminderText }: Prop
           <Line label="Outline sidebar" hint={headings ? `Shows links to this note's headings (H1 and H2), and to any notes included in it, beside the text so you can jump straight to a section. ${headings} headings found now.` : "Shows links to this note's headings (H1 and H2) beside the text, like a docs site. Add a heading and it appears."}>
             <Toggle label="Outline sidebar" checked={!!note.outline} onChange={(outline) => set({ outline })} />
           </Line>
+          <Line label="Subheadings of included notes" hint="For a master note: lists the H2 headings of each included note under its name in the outline sidebar, so you can jump to a section inside it. Needs the outline sidebar on.">
+            <Toggle label="Subheadings of included notes" checked={!!note.outlineNested} onChange={(outlineNested) => set({ outlineNested })} />
+          </Line>
           <Line label="Sidebar heading" hint="What this note is called in the outline sidebar of a note that includes it. Leave it empty to use the note's title.">
             <input className="input nset__input" value={note.outlineTitle ?? ""} maxLength={80} placeholder={note.title || "Untitled note"} aria-label="Sidebar heading" onChange={(e) => set({ outlineTitle: e.target.value })} />
           </Line>

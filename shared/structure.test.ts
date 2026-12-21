@@ -24,6 +24,14 @@ describe("outline entries", () => {
     expect(headingsOf(body, get).some((h) => h.noteId === "s" || h.noteId === "gone")).toBe(false)
   })
 
+  it("lists an included note's subheadings under it when asked, and never the host's own level 3", () => {
+    const a = note("a", { title: "Engine", body: { type: "doc", content: [heading("Big", 1), heading("Oil", 2), heading("Fine print", 3), heading("Plugs", 2)] } })
+    const host: RichNode = { type: "doc", content: [heading("Intro"), embedNode("a"), heading("Own small", 3)] }
+    const rows = headingsOf(host, lookup(a), "h", true).map((h) => [h.level, h.text])
+    expect(rows).toEqual([[1, "Intro"], [2, "Engine"], [3, "Oil"], [3, "Plugs"]])
+    expect(headingsOf(host, lookup(a), "h").map((h) => h.text)).toEqual(["Intro", "Engine"])
+  })
+
   it("falls back to the title it had when included, then to a plain name", () => {
     expect(outlineName(note("x", { title: "" }), "Was this")).toBe("Was this")
     expect(outlineName(note("x", { title: "" }))).toBe("Untitled note")

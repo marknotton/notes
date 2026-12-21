@@ -8,7 +8,7 @@ import type { RichNode } from "../../shared/model"
 import { looksLikeMarkdown, markdownToRich } from "../../shared/markdown"
 import { richToMarkdown } from "../../shared/text"
 import { dashesToRules, isDashLine } from "../../shared/structure"
-import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconImage, IconInclude, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
+import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconH3, IconImage, IconInclude, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
 import { openExternal } from "../lib/platform"
 import { safeHref } from "../../shared/links"
 import { BareLinks } from "./bareLinks"
@@ -172,7 +172,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude }: { 
     editor,
     selector: ({ editor: e }) => ({
       bold: e.isActive("bold"), italic: e.isActive("italic"), underline: e.isActive("underline"), strike: e.isActive("strike"),
-      h1: e.isActive("heading", { level: 1 }), h2: e.isActive("heading", { level: 2 }),
+      h1: e.isActive("heading", { level: 1 }), h2: e.isActive("heading", { level: 2 }), h3: e.isActive("heading", { level: 3 }),
       bullet: e.isActive("bulletList"), ordered: e.isActive("orderedList"), task: e.isActive("taskList"), quote: e.isActive("blockquote"), code: e.isActive("codeBlock"),
       link: e.isActive("link"), size: (e.getAttributes("textSize").size as string | undefined) ?? "normal", canUndo: e.can().undo(), canRedo: e.can().redo()
     })
@@ -191,6 +191,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude }: { 
     <div className="rich-toolbar" role="toolbar" aria-label="Formatting" onMouseDown={(e) => e.preventDefault()}>
       <T on={s.h1} label="Heading" onClick={() => chain().toggleHeading({ level: 1 }).run()}><IconH1 /></T>
       <T on={s.h2} label="Subheading" onClick={() => chain().toggleHeading({ level: 2 }).run()}><IconH2 /></T>
+      <T on={s.h3} label="Small heading" onClick={() => chain().toggleHeading({ level: 3 }).run()}><IconH3 /></T>
       <span className="rich-toolbar__sep" />
       <button type="button" className={`btn btn--icon btn--sm${s.size !== "normal" ? " is-active" : ""}`} aria-label="Text size" title="Text size" onClick={(e) => sizePop.open(e.currentTarget)}><span className="rich-toolbar__aa">Aa</span></button>
       {sizePop.anchor && (

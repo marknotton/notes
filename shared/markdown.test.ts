@@ -151,3 +151,11 @@ describe("repairing Markdown saved as plain text", () => {
     expect(repairRawMarkdown(doc)).toBeNull()
   })
 })
+
+describe("small headings", () => {
+  it("reads ### as a level 3 heading and writes it back", () => {
+    const doc = markdownToRich("# One\n\n## Two\n\n### Three\n\n#### Four")
+    expect(doc.content!.map((n) => n.attrs?.level)).toEqual([1, 2, 3, 3])
+    expect(richToMarkdown({ type: "doc", content: doc.content!.slice(0, 3) })).toBe("# One\n\n## Two\n\n### Three")
+  })
+})

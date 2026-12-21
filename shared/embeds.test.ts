@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { MAX_EMBED_DEPTH, embedNode, expandEmbeds, includedIds, reaches, resolveEmbed, whyNotIncludable } from "./embeds"
+import { MAX_EMBED_DEPTH, embedNode, embedRef, expandEmbeds, includedIds, reaches, resolveEmbed, whyNotIncludable } from "./embeds"
 import { newNote, type Note, type RichNode } from "./model"
 import { noteToMarkdown, richToMarkdown, richToText, textToRich } from "./text"
 import { markdownToRich } from "./markdown"
@@ -82,6 +82,19 @@ describe("expanding includes for copying", () => {
   })
 })
 
+describe("an include's title", () => {
+  it("shows by default, and only hides when told to", () => {
+    expect(embedRef(embedNode("a", "Engine")).showTitle).toBe(true)
+    expect(embedRef({ type: "noteEmbed", attrs: { noteId: "a" } }).showTitle).toBe(true)
+    expect(embedRef(embedNode("a", "Engine", false)).showTitle).toBe(false)
+  })
+
+  it("shows for blocks saved with the old showTitle flag, whatever it said", () => {
+    expect(embedRef({ type: "noteEmbed", attrs: { noteId: "a", showTitle: false } }).showTitle).toBe(true)
+    expect(embedRef({ type: "noteEmbed", attrs: { noteId: "a", showTitle: true } }).showTitle).toBe(true)
+  })
+})
+
 describe("text and Markdown", () => {
   it("counts an include as a line of text (its title only), so a note that only includes others isn't empty", () => {
     expect(richToText(doc(embedNode("b", "Engine")))).toBe("Engine")
@@ -94,8 +107,8 @@ describe("text and Markdown", () => {
     expect(md).toContain("![Engine v8](note:abc-123)")
     expect(md).toContain('![](note:def "title=0")')
     const back = markdownToRich(md)
-    expect(back.content![1]).toMatchObject({ type: "noteEmbed", attrs: { noteId: "abc-123", showTitle: true } })
-    expect(back.content![2]).toMatchObject({ type: "noteEmbed", attrs: { noteId: "def", showTitle: false } })
+    expect(back.content![1]).toMatchObject({ type: "noteEmbed", attrs: { noteId: "abc-123", hideTitle: false } })
+    expect(back.content![2]).toMatchObject({ type: "noteEmbed", attrs: { noteId: "def", hideTitle: true } })
   })
 
   it("exports a note with includes as references, not copies", () => {

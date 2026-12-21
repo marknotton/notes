@@ -7,20 +7,27 @@ import type { NoteStore } from "../lib/store/noteStore"
 // Like the sidebar on a docs site. Clicking a link scrolls to that heading; the
 // one you're reading is highlighted.
 
-export function Outline({ body, store, hostId }: { body: RichNode | null, store: NoteStore, hostId: string }) {
+export function Outline({ body, store, hostId, nested }: { body: RichNode | null, store: NoteStore, hostId: string, nested?: boolean }) {
   // Re-reads when an included note is renamed
   useSyncExternalStore(store.subscribe, store.getSnapshot)
-  const headings = headingsOf(body, store.get.bind(store), hostId)
+  const headings = headingsOf(body, store.get.bind(store), hostId, nested)
   const [active, setActive] = useState(0)
   const nav = useRef<HTMLElement>(null)
 
   // The top-level blocks the list has an entry for, in document order: headings with words in them, and includes that can be shown.
   // (An include's block sits inside a wrapper the editor adds, so it's found by what's in it, not by being a direct child.)
-  const targets = () => [...(document.querySelector(".editor__body .ProseMirror")?.children ?? [])].filter((el): el is HTMLElement => {
-    if (el.matches("h1, h2")) return !!el.textContent?.trim()
-    const box = el.matches(".embed-wrap") ? el : el.querySelector(".embed-wrap")
-    return !!box && !box.querySelector(".embed--missing") && !box.matches(".embed--missing")
-  })
+  const targets = () => {
+    const out: HTMLElement[] = []
+    for (const el of document.querySelector(".editor__body .ProseMirror")?.children ?? []) {
+      if (!(el instanceof HTMLElement)) continue
+      if (el.matches("h1, h2")) { if (el.textContent?.trim()) out.push(el); continue }
+      const box = el.matches(".embed-wrap") ? el : el.querySelector<HTMLElement>(".embed-wrap")
+      if (!box || box.querySelector(".embed--missing")) continue
+      out.push(box)
+      if (nested) box.querySelectorAll<HTMLElement>(":scope > .embed > .rich--preview > h2").forEach((h) => { if (h.textContent?.trim()) out.push(h) })
+    }
+    return out
+  }
 
   useEffect(() => {
     const scroller = document.querySelector<HTMLElement>(".editor__body")
@@ -34,7 +41,7 @@ export function Outline({ body, store, hostId }: { body: RichNode | null, store:
     onScroll()
     scroller.addEventListener("scroll", onScroll, { passive: true })
     return () => scroller.removeEventListener("scroll", onScroll)
-  }, [headings.length])
+  }, [headings.length, nested])
 
   // Keep the highlighted link in view as the text scrolls: along the row of chips on a phone, down the list on a wide screen.
   // Only the strip itself moves, never the page around it.

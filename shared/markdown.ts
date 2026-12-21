@@ -137,7 +137,7 @@ function blocks(lines: string[]): RichNode[] {
       continue
     }
     const emb = NOTE_EMBED.exec(line)
-    if (emb) { out.push({ type: "noteEmbed", attrs: { noteId: emb[2], title: emb[1], showTitle: !/\btitle=0\b/.test(emb[3] ?? "") } }); i++; continue }
+    if (emb) { out.push({ type: "noteEmbed", attrs: { noteId: emb[2], title: emb[1], hideTitle: /\btitle=0\b/.test(emb[3] ?? "") } }); i++; continue }
     const img = NOTE_IMAGE.exec(line)
     if (img) {
       const w = /\bw=(\d+)/.exec(img[3] ?? ""), a = /\ba=(left|center|right)/.exec(img[3] ?? "")
