@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Note } from "../../shared/model"
-import { IconArchive, IconCheckbox, IconPencil, IconFilter, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
+import { IconArchive, IconCheckbox, IconPencil, IconFilter, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconUsers, IconX } from "../icons"
 import { NOTE_COLOURS, colourLabel, colourVar } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import type { AppSettings } from "../lib/settings"
@@ -27,7 +27,7 @@ import { Sidebar, type GroupNav } from "./Sidebar"
 import { AttachmentStore } from "../lib/attachments"
 import { LabelsDialog, renameLabel } from "./LabelsDialog"
 import { EMPTY_LIST, NO_FILTERS, allLabels, filterNotes, sections, type Filters, type View } from "./view"
-import { newNote } from "../../shared/model"
+import { MAX_GROUPS_PER_NOTE, newNote } from "../../shared/model"
 import { uuid } from "../lib/store/noteStore"
 import { copyText, errorMessage } from "../lib/platform"
 import { clearNoteIdFromUrl, noteIdFromUrl } from "../lib/noteLink"
@@ -96,6 +96,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const [picFor, setPicFor] = useState<Note | null>(null)
   const [colourFor, setColourFor] = useState<Note[] | null>(null)
   const filterPop = usePopover()
+  const groupPop = usePopover()
 
   const groupName = useCallback((id: string) => hooks.groups.find((g) => g.id === id)?.name ?? "Group", [hooks.groups])
   const groupNames = useCallback((ids: string[]) => ids.map(groupName), [groupName])
@@ -205,6 +206,19 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     setSelected(new Set())
   }
 
+  /** Adds the selected notes to a group, or takes them out if they're all in it already. Only your own, unencrypted notes can be shared */
+  const toggleGroup = async (groupId: string) => {
+    const mine = sel.filter((n) => (!n.ownerUid || n.ownerUid === store.uid) && n.sensitivity !== "encrypted")
+    if (!mine.length) return toast("Only your own, unencrypted notes can go in a group", { kind: "error" })
+    const remove = mine.every((n) => n.groupIds.includes(groupId))
+    const ok = mine.filter((n) => remove || n.groupIds.includes(groupId) || n.groupIds.length < MAX_GROUPS_PER_NOTE)
+    await store.updateMany(ok.map((n) => n.id), (n) => ({ groupIds: remove ? n.groupIds.filter((g) => g !== groupId) : n.groupIds.includes(groupId) ? n.groupIds : [...n.groupIds, groupId] }))
+    const skipped = sel.length - ok.length
+    toast(`${remove ? "Taken out of" : "Added to"} ${groupName(groupId)}${skipped ? `. Skipped ${skipped} (not yours, encrypted, or already in ${MAX_GROUPS_PER_NOTE} groups)` : ""}`)
+    groupPop.close()
+    setSelected(new Set())
+  }
+
   useCommands((cmd) => {
     if (editing) return false
     if (cmd === "newNote") { startNew("text"); return true }
@@ -295,6 +309,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
               ) : (
                 <>
                   <button className="btn btn--icon" title="Pin" aria-label="Pin" onClick={() => void bulk({ pinned: !sel.every((n) => n.pinned) }, "Updated")}><IconPin /></button>
+                  {hooks.groups.length > 0 && <button className="btn btn--icon" title="Add to a group" aria-label="Add to a group" onClick={(e) => groupPop.open(e.currentTarget)}><IconUsers /></button>}
                   <button className="btn btn--icon" title="Colour" aria-label="Colour" onClick={(e) => { setColourFor(sel); colourPop.open(e.currentTarget) }}><IconPalette /></button>
                   <button className="btn btn--icon" title={view.kind === "archive" ? "Restore" : "Archive"} aria-label="Archive" onClick={() => void bulk({ archived: view.kind !== "archive", pinned: false }, view.kind === "archive" ? "Restored" : "Archived")}>{view.kind === "archive" ? <IconUnarchive /> : <IconArchive />}</button>
                   <button className="btn btn--icon" title="Move to bin" aria-label="Move to bin" onClick={() => void bulk({ trashedAt: Date.now(), pinned: false }, "Moved to bin")}><IconTrash /></button>
@@ -309,6 +324,12 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
               <span>{viewTitle}</span>
               <button className="btn btn--icon btn--sm" aria-label={`Edit ${view.label}`} title="Edit this label's look" onClick={() => setStyleFor(view.label)}><IconPencil /></button>
             </h1>
+          ) : view.kind === "group" ? (
+            <div className="group-head">
+              <h1 className="view-title">{viewTitle}</h1>
+              {(() => { const g = hooks.groups.find((x) => x.id === view.groupId); return g ? <span className="text-3">{g.members ?? 1} {g.members === 1 ? "person" : "people"}</span> : null })()}
+              {hooks.onManageGroups && <button className="btn btn--sm btn--secondary" onClick={hooks.onManageGroups}><IconUsers /> People</button>}
+            </div>
           ) : viewTitle && <h1 className="view-title">{viewTitle}</h1>}
           {view.kind === "trash" && counts.trash > 0 && (
             <div className="banner"><span>Notes in the bin are deleted after 30 days.</span><span className="spacer" />
@@ -343,6 +364,22 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       {picPop.anchor && picFor && (
         <Popover anchor={picPop.anchor} onClose={() => { picPop.close(); setPicFor(null) }}>
           <PictureMenu note={store.get(picFor.id) ?? picFor} defaults={pictureDefaults} onChange={(p) => void store.update(picFor.id, p)} />
+        </Popover>
+      )}
+      {groupPop.anchor && (
+        <Popover anchor={groupPop.anchor} onClose={groupPop.close}>
+          <div className="menu__label">Add to a group</div>
+          {hooks.groups.map((g) => {
+            const mine = sel.filter((n) => n.groupIds.includes(g.id)).length
+            return (
+              <button key={g.id} className="menu__item" aria-pressed={mine === sel.length} onClick={() => void toggleGroup(g.id)}>
+                <IconUsers /> <span className="nav__label">{g.name}</span>
+                <span className="text-3">{mine === sel.length ? "All in" : mine ? `${mine} in` : `${g.members ?? 1} ${g.members === 1 ? "person" : "people"}`}</span>
+              </button>
+            )
+          })}
+          <div className="menu__sep" />
+          <p className="text-3" style={{ padding: "4px 12px 8px", maxWidth: 240 }}>Everyone in the group can read and edit these notes. Tap a group again to take them out.</p>
         </Popover>
       )}
       {colourPop.anchor && colourFor && (
@@ -407,6 +444,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
 }
 
 function Empty({ view, query, onNew }: { view: View, query: string, onNew: () => void }) {
+  if (view.kind === "group" && !query) return <div className="empty"><div className="empty__art"><IconUsers /></div><h2>No notes in this group yet</h2><p>Write a note here and it's shared with everyone in the group. For notes you already have, select them and use the group button, or open a note's settings.</p><button className="btn btn--primary" onClick={onNew}><IconPlus /> Write a note</button></div>
   if (query) return <div className="empty"><div className="empty__art"><IconSearch /></div><h2>Nothing matches “{query}”</h2><p>Try fewer words, or check the archive.</p></div>
   if (view.kind === "trash") return <div className="empty"><div className="empty__art"><IconTrash /></div><h2>The bin is empty</h2></div>
   if (view.kind === "archive") return <div className="empty"><div className="empty__art"><IconArchive /></div><h2>Nothing archived</h2><p>Archive notes to tuck them away without deleting them.</p></div>

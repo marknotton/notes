@@ -136,7 +136,7 @@ export default function App() {
         {!user && <button className="btn btn--icon" aria-label="Settings" title="Settings" onClick={() => setShowSettings("appearance")}><IconGear /></button>}
       </>
     ),
-    groups: groups.map((g) => ({ id: g.id, name: g.name })),
+    groups: groups.map((g) => ({ id: g.id, name: g.name, members: g.memberUids.length })),
     onManageGroups: user ? () => setShowGroups(true) : undefined,
     onShare: user ? (n: Note) => setSharing(n.id) : undefined,
     banner: <InvitesBanner invites={incoming} onAccepted={() => void engine?.refresh()} />,

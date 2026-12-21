@@ -1122,3 +1122,9 @@ html.theming *, html.theming *::before, html.theming *::after {
 /* Inside an included note, dividers are a touch stronger, so its headings read as nested rather than the host's own */
 .embed .rich--preview hr { border-top: 2px solid color-mix(in srgb, var(--text) 34%, transparent); }
 .embed .rich--preview > :not(hr) + h2, .embed .rich--preview .rich-box > :not(hr) + h2 { border-top: 2px solid color-mix(in srgb, var(--text) 34%, transparent); }
+
+/* Group page header: name, how many people, and a way to manage them */
+.group-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 14px; }
+.group-head .view-title { margin-bottom: 0; }
+.group-head .btn { align-self: center; margin-left: auto; }
+.groups__intro { margin: 0 0 12px; max-width: 62ch; }

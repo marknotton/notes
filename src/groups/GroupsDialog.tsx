@@ -29,6 +29,9 @@ export function GroupsDialog({ user, groups, outgoing, dialogs, onClose }: Props
           <h2 className="modal__title">Groups</h2>
           <button className="btn btn--icon" aria-label="Close" onClick={onClose}><IconX /></button>
         </div>
+        <p className="text-2 groups__intro">
+          A group is a set of people you share notes with. Put a note in a group and everyone in it can read and edit that note. Notes can be in up to five groups, and you can still use labels on them as usual. Groups are for sharing: if it's only for you, use a label instead.
+        </p>
         <div className="groups">
           <nav className="groups__list">
             {groups.map((g) => (
@@ -40,7 +43,13 @@ export function GroupsDialog({ user, groups, outgoing, dialogs, onClose }: Props
           </nav>
           <section className="groups__detail">
             {!group ? (
-              <div className="empty"><p className="text-2">Groups let you share notes with the same people again and again. Create one to get started.</p></div>
+              <div className="empty">
+                <div className="empty__art"><IconUsers /></div>
+                <h2>No groups yet</h2>
+                <p>Make a group for people you share notes with often, such as family or a book club. Invite them by email, then add notes from a note's settings, or select several notes on the board and use the group button.</p>
+                <p className="text-3">On your own? You don't need groups. Labels do the organising.</p>
+                <button className="btn btn--primary" onClick={() => void add()}><IconPlus /> Create a group</button>
+              </div>
             ) : (
               <GroupDetail key={group.id} user={user} group={group} outgoing={outgoing.filter((i) => i.type === "group" && i.targetId === group.id)} dialogs={dialogs} fail={fail}
                 onGone={() => setSelected(null)} />

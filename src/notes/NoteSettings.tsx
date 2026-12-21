@@ -109,8 +109,8 @@ export function NoteSettings({ note, set, actions, onClose, reminderText }: Prop
             <button className="btn btn--sm btn--secondary" onClick={actions.setReminder}>{reminderText}</button>
           </Line>
           {actions.share && (
-            <Line label="Sharing" hint="Share this note with people or groups. They can read and edit it. It isn't available for encrypted notes.">
-              <button className="btn btn--sm btn--secondary" onClick={actions.share}>Share…</button>
+            <Line label="Groups and sharing" hint="Put this note in up to five groups, or share it with one person. Everyone it's shared with can read and edit it. Not available for encrypted notes.">
+              <button className="btn btn--sm btn--secondary" onClick={actions.share}>{note.groupIds.length ? `In ${note.groupIds.length} ${note.groupIds.length === 1 ? "group" : "groups"}` : "Add to a group…"}</button>
             </Line>
           )}
           {actions.addLink && (

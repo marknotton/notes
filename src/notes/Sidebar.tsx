@@ -1,12 +1,12 @@
 import type { ReactNode } from "react"
-import { IconArchive, IconCard, IconBell, IconText, IconTrash, IconUsers, IconPencil, IconFolder } from "../icons"
+import { IconArchive, IconCard, IconBell, IconText, IconTrash, IconUsers, IconPencil, IconFolder, IconPlus } from "../icons"
 import { LabelIcon } from "../lib/labelIcons"
 import { inkOf, type LabelStyles } from "../lib/labelStyles"
 import type { View } from "./view"
 
 // ── Navigation ────────────────────────────────────────────────────────────────
 
-export interface GroupNav { id: string, name: string }
+export interface GroupNav { id: string, name: string, members?: number }
 
 interface Props {
   view: View
@@ -49,7 +49,12 @@ export function Sidebar({ view, setView, labels, styles, onEditLabel, onLabelMen
             {onManageGroups && <button className="btn btn--icon btn--sm" aria-label="Manage groups" title="Manage groups" onClick={onManageGroups}><IconPencil /></button>}
           </div>
         )}
-        {groups.map((g) => item({ kind: "group", groupId: g.id }, <IconUsers />, g.name))}
+        {groups.map((g) => item({ kind: "group", groupId: g.id }, <IconUsers />, g.name, g.members))}
+        {groups.length === 0 && onManageGroups && (
+          <button className="nav" onClick={() => { onManageGroups(); onCloseMobile() }} title="Groups are for sharing notes with other people">
+            <IconPlus /><span className="nav__label">Share with a group</span>
+          </button>
+        )}
         {groups.length > 0 && item({ kind: "shared" }, <IconFolder />, "All shared")}
 
         <div className="sidebar__heading">
