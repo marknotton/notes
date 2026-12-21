@@ -42,6 +42,8 @@ export function SettingsDialog({ settings: s, update, onClose, extraTabs = [], i
   const [tab, setTab] = useState(initialTab && tabs.some((t) => t.id === initialTab) ? initialTab : "appearance")
   const current = tabs.find((t) => t.id === tab) ?? tabs[0]
 
+  const versionLine = <>Version {APP_VERSION}{onAbout && <> · <button className="linkbtn" onClick={onAbout}>About and updates</button></>}</>
+
   // One fixed-size window with the pages down the left, so nothing jumps about between them
   return (
     <Modal onCancel={onClose} wide className="modal--prefs">
@@ -51,7 +53,7 @@ export function SettingsDialog({ settings: s, update, onClose, extraTabs = [], i
           {tabs.map((t) => (
             <button key={t.id} className="prefs__link" aria-current={t.id === current.id ? "page" : undefined} onClick={() => setTab(t.id)}>{t.label}</button>
           ))}
-        <span className="prefs__version">Version {APP_VERSION}{onAbout && <> · <button className="linkbtn" onClick={onAbout}>About and updates</button></>}</span>
+          <span className="prefs__version prefs__version--nav">{versionLine}</span>
         </nav>
         <div className="prefs__page">
           <div className="prefs__head">
@@ -59,6 +61,7 @@ export function SettingsDialog({ settings: s, update, onClose, extraTabs = [], i
             <button className="btn btn--icon" aria-label="Close settings" onClick={onClose}><IconX /></button>
           </div>
           <div className="prefs__body" key={current.id}>{current.render()}</div>
+          <div className="prefs__version prefs__version--foot">{versionLine}</div>
         </div>
       </div>
     </Modal>

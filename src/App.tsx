@@ -34,7 +34,7 @@ import { addImages } from "./lib/attachments"
 import { SecurityPanel } from "./security/SecurityPanel"
 import { SensitivityDialog, UnlockDialog } from "./security/SecurityDialogs"
 import { useVaultVersion } from "./security/useVault"
-import { IconLock } from "./icons"
+import { IconGear, IconLock } from "./icons"
 import type { Sensitivity } from "../shared/model"
 
 type VaultUi =
@@ -132,6 +132,7 @@ export default function App() {
               {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : initial}
             </button>
           : <button className="btn btn--primary btn--sm" onClick={() => setShowSignIn(true)}>Sign in</button>)}
+        {!user && <button className="btn btn--icon" aria-label="Settings" title="Settings" onClick={() => setShowSettings("appearance")}><IconGear /></button>}
       </>
     ),
     groups: groups.map((g) => ({ id: g.id, name: g.name })),
