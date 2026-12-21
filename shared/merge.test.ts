@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { mergeNotes, mergeItems, mergeSet } from "./merge"
-import { CONTENT_FIELDS, columnSpan, newNote, type ChecklistItem, type Note } from "./model"
+import { CONTENT_FIELDS, columnSpan, isLabelOnly, newNote, type ChecklistItem, type Note } from "./model"
 import { embedNode } from "./embeds"
 import { noteToMarkdown, richToText, searchScore, searchTerms, textToRich } from "./text"
 
@@ -144,6 +144,15 @@ describe("attachments", () => {
     const { merged } = mergeNotes(base, local, remote)
     expect(merged.title).toBe("Edited")
     expect(merged.attachments[0].path).toBe("notes/n/p1")
+  })
+})
+
+describe("labelOnly", () => {
+  it("merges like any other setting and ignores a note with no labels", () => {
+    const b = newNote("a", { labels: ["car"] }, 1000)
+    expect(mergeNotes(b, { ...b, labelOnly: true }, { ...b, title: "Engine" }).merged.labelOnly).toBe(true)
+    expect(isLabelOnly({ labelOnly: true, labels: [] })).toBe(false)
+    expect(isLabelOnly({ labelOnly: true, labels: ["car"] })).toBe(true)
   })
 })
 

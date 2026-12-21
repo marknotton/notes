@@ -1,4 +1,4 @@
-import { liveItems, type Note } from "../../shared/model"
+import { isLabelOnly, liveItems, type Note } from "../../shared/model"
 import { searchScore, searchTerms } from "../../shared/text"
 import type { GroupBy } from "../lib/settings"
 import { colourLabel } from "../lib/backgrounds"
@@ -43,6 +43,8 @@ export function filterNotes(all: Note[], view: View, query: string, filters: Fil
     if (view.kind === "archive" && !n.archived) continue
     if ((view.kind === "notes" || view.kind === "cards" || view.kind === "label" || view.kind === "group" || view.kind === "shared") && n.archived && !terms.length) continue
     if (view.kind === "reminders" && !n.reminderAt && !liveItems(n.items).some((i) => i.remindAt)) continue
+    // Label-only notes stay off the main board, but search still finds them
+    if (view.kind === "notes" && !terms.length && isLabelOnly(n)) continue
     if (view.kind === "cards" && !n.isCard) continue
     if (view.kind === "label" && !n.labels.includes(view.label)) continue
     if (view.kind === "group" && !n.groupIds.includes(view.groupId)) continue

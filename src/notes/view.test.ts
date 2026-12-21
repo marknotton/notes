@@ -23,6 +23,13 @@ describe("filterNotes", () => {
     expect(filterNotes(notes, { kind: "notes" }, "gift", NO_FILTERS, null)).toHaveLength(0)
     expect(filterNotes(notes, { kind: "notes" }, "secret", NO_FILTERS, null).map((x) => x.id)).toEqual(["d"])
   })
+  it("keeps label-only notes off the main board but not out of label views, search or the cards view", () => {
+    const l = [n("a", { title: "Engine", labels: ["car"], labelOnly: true, updatedAt: 3 }), n("b", { title: "Dash", labelOnly: true, updatedAt: 2 }), n("c", { title: "Tyres", labels: ["car"], updatedAt: 1 })]
+    const ids = (v: Parameters<typeof filterNotes>[1], q = "") => filterNotes(l, v, q, NO_FILTERS, null).map((x) => x.id)
+    expect(ids({ kind: "notes" })).toEqual(["b", "c"]) // "b" has no label, so the flag is ignored
+    expect(ids({ kind: "label", label: "car" })).toEqual(["a", "c"])
+    expect(ids({ kind: "notes" }, "engine")).toEqual(["a"])
+  })
   it("filters by label", () => {
     expect(filterNotes(notes, { kind: "label", label: "home" }, "", NO_FILTERS, null).map((x) => x.id)).toEqual(["a"])
   })

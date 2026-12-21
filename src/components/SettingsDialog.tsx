@@ -77,10 +77,10 @@ export function Row({ label, hint, children }: { label: string, hint?: string, c
   )
 }
 
-export function Toggle({ checked, onChange, label }: { checked: boolean, onChange: (v: boolean) => void, label: string }) {
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean, onChange: (v: boolean) => void, label: string, disabled?: boolean }) {
   return (
     <label className="toggle" aria-label={label}>
-      <input type="checkbox" className="toggle__input" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="toggle__input" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span className="toggle__track" aria-hidden="true"><span className="toggle__thumb" /></span>
     </label>
   )

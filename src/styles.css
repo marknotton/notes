@@ -524,6 +524,7 @@ html:has(.page) body { overflow: auto; }
 .card:hover .card__actions, .card:focus-within .card__actions, .card:hover .card__edited { opacity: 1; }
 .card__pin { position: absolute; top: 8px; right: 8px; opacity: 0; transition: opacity .15s; }
 .card__pin.is-on { opacity: 1; color: var(--accent-ink); }
+.editor__tools .btn.is-on { color: var(--accent-ink); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .card:hover .card__pin { opacity: 1; }
 .card__select { position: absolute; top: 6px; left: 6px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; border: 0; padding: 0; background: var(--text); color: var(--bg); opacity: 0; transform: scale(.85); pointer-events: none; transition: opacity .12s ease, transform .12s ease; z-index: 2; }
 .card__select svg { width: 14px; height: 14px; }

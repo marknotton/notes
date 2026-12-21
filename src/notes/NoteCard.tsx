@@ -1,7 +1,7 @@
 import { WalletCard } from "./WalletCard"
 import { memo, type MouseEvent } from "react"
-import { featuredPictures, liveItems, type Note } from "../../shared/model"
-import { IconArchive, IconBell, IconCheckbox, IconLock, IconPalette, IconPin, IconRestore, IconShield, IconTrash, IconUnarchive, IconUsers, IconPaperclip, IconCheck, IconCopy } from "../icons"
+import { featuredPictures, isLabelOnly, liveItems, type Note } from "../../shared/model"
+import { IconArchive, IconBell, IconCheckbox, IconLock, IconPalette, IconPin, IconRestore, IconShield, IconTrash, IconUnarchive, IconUsers, IconPaperclip, IconCheck, IconCopy, IconEyeOff } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { RichPreview } from "./RichPreview"
 import { formatWhen, formatEdited } from "./format"
@@ -104,6 +104,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
           {groupNames(n.groupIds).map((g) => <span key={g} className="pill pill--accent"><IconUsers width={11} height={11} /> {g}</span>)}
           {n.sharedWith.length > 0 && <span className="pill" title="Shared with people"><IconUsers width={11} height={11} /> {n.sharedWith.length}</span>}
           {n.labels.map((l) => <span key={l} className="pill">{l}</span>)}
+          {isLabelOnly(n) && <span className="pill" title="Kept off the main Notes board"><IconEyeOff width={11} height={11} /> Label only</span>}
           {n.attachments.length > 0 && hidden && <span className="pill"><IconPaperclip width={11} height={11} /> {n.attachments.length}</span>}
           {n.conflictOf && <span className="pill pill--warning">Conflict copy</span>}
         </div>

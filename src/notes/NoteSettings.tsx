@@ -98,6 +98,9 @@ export function NoteSettings({ note, set, actions, onClose, reminderText }: Prop
           <Line label="Labels" hint="Group notes by topic. Labels appear in the sidebar.">
             <button className="btn btn--sm btn--secondary" onClick={(e) => actions.openLabels(e.currentTarget)}>{note.labels.length ? `${note.labels.length} set` : "Add labels"}</button>
           </Line>
+          <Line label="Only show in its labels" hint={note.labels.length ? "Keeps this note off the main Notes board. It still shows under its labels, in search, and when it's included in another note. Handy for notes that feed a pinned master note." : "Add a label first. A note with a label can be kept off the main Notes board so it only shows under that label."}>
+            <Toggle label="Only show in its labels" checked={!!note.labelOnly && note.labels.length > 0} disabled={!note.labels.length} onChange={(labelOnly) => set({ labelOnly })} />
+          </Line>
           <Line label="Reminder" hint="Get a nudge at a time you choose.">
             <button className="btn btn--sm btn--secondary" onClick={actions.setReminder}>{reminderText}</button>
           </Line>

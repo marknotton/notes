@@ -3,7 +3,7 @@ import { contentDiffers, same } from "../../shared/merge"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { repairRawMarkdown } from "../../shared/markdown"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
-import { IconArchive, IconCard, IconBell, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash } from "../icons"
+import { IconArchive, IconCard, IconBell, IconEyeOff, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { useMediaQuery } from "../hooks/useMediaQuery"
@@ -453,6 +453,9 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             <button className="btn btn--icon" aria-label="Reminder" title="Reminder" onClick={async () => { const t = await pickReminder(draft.reminderAt); if (t !== undefined) set({ reminderAt: t }) }}><IconBell /></button>
             <button className="btn btn--icon" aria-label="Colour and background" title="Colour and background" onClick={(e) => colourPop.open(e.currentTarget)}><IconPalette /></button>
             <button className="btn btn--icon" aria-label="Labels" title="Labels" onClick={(e) => labelPop.open(e.currentTarget)}><IconLabel /></button>
+            {draft.labels.length > 0 && (
+              <button className={`btn btn--icon${draft.labelOnly ? " is-on" : ""}`} aria-pressed={!!draft.labelOnly} aria-label="Only show in its labels" title={draft.labelOnly ? "Only shown under its labels. Click to show on the main board too" : "Hide from the main Notes board"} onClick={() => set({ labelOnly: !draft.labelOnly })}><IconEyeOff /></button>
+            )}
             {draft.sensitivity !== "encrypted" && (
               <button className="btn btn--icon" aria-label={featured ? "Card picture" : "Add a card picture"} title={featured ? "Card picture" : "Add a card picture"} aria-haspopup={featured ? "menu" : undefined}
                 onClick={(e) => { if (featured) picturePop.open(e.currentTarget); else fileInput.current?.click() }}><IconImage /></button>

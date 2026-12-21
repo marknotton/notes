@@ -100,6 +100,9 @@ export const BLANK_CARD: CardDetails = { holder: "", nickname: "", issuer: "", n
 export type PinnedWidth = "normal" | "wide" | "full"
 
 /** How many columns a note takes on the board, given how many fit. Only pinned notes can be wider than one */
+/** True when a note should stay off the main Notes board: it asked to be label-only and it still has a label */
+export const isLabelOnly = (n: Pick<Note, "labelOnly" | "labels">): boolean => !!n.labelOnly && n.labels.length > 0
+
 export function columnSpan(n: Pick<Note, "pinned" | "pinnedWidth">, columns: number): number {
   if (!n.pinned || columns < 2) return 1
   return n.pinnedWidth === "full" ? columns : n.pinnedWidth === "wide" ? Math.min(2, columns) : 1
@@ -144,6 +147,8 @@ export interface Note {
   card?: CardDetails | null
   /** Plain marker that this note is a bank card, so the Cards view can find encrypted ones. The details stay encrypted */
   isCard?: boolean
+  /** Keep this note off the main Notes board: it only shows in its label views (and in search). Ignored while the note has no labels */
+  labelOnly?: boolean
   /** Show a list of links to the headings beside the text when the note is open */
   outline?: boolean
   /** The title this note goes by in another note's outline sidebar when it's included there. Empty means its own title */
@@ -215,7 +220,7 @@ export function newNote(id: string, partial: Partial<Note> = {}, now = Date.now(
 /** Fields a writer is allowed to change through content edits */
 export const CONTENT_FIELDS = [
   "type", "title", "body", "bodyText", "items", "colour", "background", "pictureShape", "pictureFit", "pictureShapeOpen", "pictureFitOpen", "pictureShapeInjected", "pictureFitInjected", "pictureHiddenInjected", "labels",
-  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard", "outline", "outlineTitle", "pinnedWidth",
+  "pinned", "archived", "trashedAt", "deletedAt", "sensitivity", "cipher", "card", "isCard", "outline", "outlineTitle", "pinnedWidth", "labelOnly",
   "reminderAt", "attachments", "links", "conflictOf"
 ] as const
 /** Fields only the owner may change */
