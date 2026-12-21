@@ -93,7 +93,12 @@ Changes made in the apps are visible through the API straight away. Each server 
   "createdAt": "2026-12-01T09:12:00.000Z",
   "updatedAt": "2026-12-05T08:30:00.000Z",
   "rev": 14,
+  "effectiveUpdatedAt": "2026-12-05T08:30:00.000Z",
+  "etag": "01a4f2c9d3b7e0",
+  "includes": [],
+  "includedBy": [],
   "url": "https://notes.marknotton.uk/?note=3f0c…",
+  "expanded": false,
   "content": "",
   "items": [{ "id": "a1", "text": "Milk", "done": false, "indent": 0, "remindAt": null }],
   "links": [],
@@ -102,7 +107,7 @@ Changes made in the apps are visible through the API straight away. Each server 
 }
 ```
 
-- `content` is the body of a text note, as Markdown (default), plain text (`format=text`) or the editor's JSON (`format=tiptap`). A note can include other notes: in JSON that is a `noteEmbed` block with the included note's `noteId`; in Markdown it is `![Title](note:NOTE_ID)` on its own line. The API returns these as references only, never the included note's text, so read the other note by id if you need it.
+- `content` is the body of a text note, as Markdown (default), plain text (`format=text`) or the editor's JSON (`format=tiptap`). A note can include other notes: in JSON that is a `noteEmbed` block with the included note's `noteId`; in Markdown it is `![Title](note:NOTE_ID)` on its own line. By default `content` keeps these as references. Add `expand=includes` to get the included notes' text in place (see [Included notes](#included-notes)).
 - In lists (`fields=summary`, the default) you get a `snippet`, `itemsDone` and `itemsTotal` instead of `content`, `items`, `links`, `asMarkdown` and `asText`.
 - **Encrypted notes** are encrypted on your devices and the server can't read them: they come back with `encrypted: true`, `title: null` and no content, and their content can't be changed through the API.
 - **Locked notes** (`sensitivity: "locked"`) are hidden in the app behind a PIN but aren't encrypted, so the API can read them. They're left out of `/context` unless you ask for them.
@@ -123,7 +128,8 @@ GET /notes
 | `pinned` | | `true` or `false` |
 | `archived` | `false` | `true`, `false` or `any` |
 | `trashed` | `false` | `true` lists the bin instead |
-| `updatedSince` | | ISO date-time: only notes changed after it |
+| `updatedSince` | | ISO date-time: only notes changed after it, **or whose included notes changed after it** (see `effectiveUpdatedAt`) |
+| `expand` | | `includes` puts included notes' text inside `content`, `asMarkdown` and `asText` (`fields=full`) |
 | `sort` | `updated` | `updated` (pinned first, then newest), `created`, `title` or `relevance` (the default when `q` is set) |
 | `limit` | `25` | 1 to 100 |
 | `cursor` | | From the previous page's `nextCursor` |
@@ -204,6 +210,34 @@ Adding items to an empty text note turns it into a checklist. Adding returns the
 curl -s -X POST "$NOTES/notes/$ID/items" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -d '{"text":"Oat milk"}'
 ```
 
+## Included notes
+
+A note can show another note inside it (an include block in the editor). Nothing is copied: the included note is looked up each time, so editing it changes every note that includes it. The API covers this four ways, on every note (lists and single reads).
+
+| Field | What it is |
+|---|---|
+| `includes` | The notes this one includes, in order: `{ noteId, title, showTitle, status }`. `status` is `ok`, or why it can't be shown: `missing` (deleted, or not shared with you), `bin`, `private` (locked or encrypted), `card` (bank cards are never included), `cycle` or `deep` |
+| `includedBy` | The notes you can read that include this one, `{ noteId, title }`. Use it to find the master of a note |
+| `effectiveUpdatedAt` | The newest `updatedAt` of the note and everything it shows, through included notes of included notes (three levels, as the app draws). Equal to `updatedAt` when it includes nothing |
+| `etag` | A short fingerprint that changes whenever the note, or anything it shows, changes (or an included note stops being readable). Compare it between polls |
+
+`updatedAt` and `rev` are about the note's *own* text, so they don't move when an included note changes. Poll `effectiveUpdatedAt` or `etag` instead, or use `updatedSince`, which counts both.
+
+**Resolving.** `expand=includes` (on `GET /notes`, `GET /notes/{id}` and `GET /context`) swaps each include for the included note's content, under its title as a heading (unless the include hides the title), as Markdown, text or editor JSON like the rest of the note. Only notes the token's user can read are used. Anything that can't be shown is replaced by a one-line placeholder, never its content: locked, encrypted and bank card notes, notes in the bin, notes you can't read, a note that includes itself, and anything past three levels deep. `expanded: true` says it was done.
+
+```bash
+# The note, with included notes written out
+curl -s "$NOTES/notes/$ID?expand=includes&format=text" -H "Authorization: Bearer $TOKEN"
+
+# Which notes include the boiler note?
+curl -s "$NOTES/notes/$BOILER" -H "Authorization: Bearer $TOKEN" | jq '.data.includedBy'
+
+# Everything that changed since 9am, including notes whose included notes changed
+curl -s "$NOTES/notes?updatedSince=2026-12-21T09:00:00Z" -H "Authorization: Bearer $TOKEN"
+```
+
+**Writing includes.** In `content` (create or change), a line of its own such as `![Boiler](note:NOTE_ID)` becomes an include; add `"title=0"` after the id to hide the title: `![Boiler](note:NOTE_ID "title=0")`. The note must be one you can read and can be included (not locked, encrypted, a bank card or in the bin), and it can't be the note itself or one that already includes it (`422` with the reasons). Changing `content` replaces the whole text, so send the includes you want to keep: `asMarkdown`/`content` from a read already has them.
+
 ## Labels and groups
 
 ```
@@ -245,15 +279,17 @@ X-Notes-Signature: sha256=3b1f…
 
 {
   "event": "note.updated",
+  "reason": "note_changed",
   "at": "2026-12-05T08:30:00.000Z",
   "note": { "id": "…", "type": "checklist", "title": "Shopping", "text": "", "items": [{ "id": "a1", "text": "Milk", "done": true }],
             "labels": ["home"], "groupIds": ["family"], "pinned": true, "archived": false, "trashed": false,
-            "sensitive": false, "updatedBy": "uid…", "rev": 15 }
+            "sensitive": false, "includes": [], "updatedBy": "uid…", "rev": 15 }
 }
 ```
 
 - Events: `note.created`, `note.updated`, `note.deleted`, and `test` from the Test button.
-- Locked and encrypted notes are sent with `sensitive: true` and no title, text or items.
+- `reason` says why it was sent: `note_changed` (the note itself was created, edited or deleted) or `included_note_changed` (see below).
+- Locked and encrypted notes are sent with `sensitive: true` and no title, text, items or `includes`.
 - `X-Notes-Signature` is an HMAC-SHA256 of the exact body, keyed with the webhook's secret (shown when you add it). To check it:
 
   ```js
@@ -261,6 +297,30 @@ X-Notes-Signature: sha256=3b1f…
   ```
 
 - URLs must be public `https://` addresses. Each request times out after 8 seconds and isn't redirected. After 10 failures in a row the webhook is turned off; switch it back on in Settings.
+
+### When an included note changes
+
+If note B is included in note A (directly, or through other notes, up to three levels), editing B also sends a `note.updated` for **A**, since what A shows has changed. That's the master's own summary plus:
+
+```json
+{
+  "event": "note.updated",
+  "reason": "included_note_changed",
+  "at": "2026-12-21T16:30:00.000Z",
+  "changedNoteId": "b-id",
+  "changedEvent": "note.updated",
+  "path": ["b-id", "mid-id", "a-id"],
+  "depth": 2,
+  "note": { "id": "a-id", "title": "House jobs", "includes": ["mid-id"], "rev": 3, "…": "…" }
+}
+```
+
+- `note.rev` and `updatedAt` are A's own, and haven't moved. To get what A shows now, call `GET /notes/a-id?expand=includes`.
+- `path` runs from the changed note to the master; `depth` is how many includes apart they are. A master reached by several routes is sent once.
+- It goes to people who can read **both** the master and the changed note, so nobody hears about edits to notes they can't see.
+- Only edits that show inside other notes count (title, text, checklist items, pictures, the bin, or becoming locked or encrypted). Pinning, labelling or colouring doesn't. Notes that can never be shown inside another (locked, encrypted, bank cards) send nothing.
+- Masters in the bin aren't sent. A webhook that only wants the note's own edits can ignore `reason: "included_note_changed"`.
+- The included-by links are kept by Cloud Functions in `includedBy/{noteId}` and rebuilt every night, so a note that includes another is picked up from its next edit, or by the next nightly run.
 
 ## Security notes
 

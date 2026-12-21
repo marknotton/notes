@@ -1,11 +1,12 @@
 import express, { type NextFunction, type Request, type Response } from "express"
 import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore"
 import { z } from "zod"
-import { liveItems, type ChecklistItem, type Note } from "../../../shared/model"
-import { searchScore, searchTerms, textToRich, richToText, noteToMarkdown } from "../../../shared/text"
+import { liveItems, type ChecklistItem, type Note, type RichNode } from "../../../shared/model"
+import { searchScore, searchTerms, richToText, noteToMarkdown } from "../../../shared/text"
 import { NotesCache } from "./cache"
 import { ApiError, forbidden, notFound } from "./errors"
-import { present, type Fields, type Format } from "./present"
+import { effectiveStamp, expandNote, includeProblems, reverseIndex, textToRichWithIncludes } from "../../../shared/embeds"
+import { present, type Fields, type Format, type IncludeContext } from "./present"
 import { RateLimiter } from "./ratelimit"
 import { bearer, parseToken, secretMatches, type Scope, type TokenDoc } from "./tokens"
 import { changeNote, checkGroups, createNote, readNote, type Change } from "./writes"
@@ -93,12 +94,26 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
     limit: z.coerce.number().int().min(1).max(100).default(25),
     cursor: z.string().max(200).optional(),
     fields: z.enum(["summary", "full"]).default("summary"),
+    expand: z.enum(["includes"]).optional(),
     format: z.enum(["markdown", "text", "tiptap"]).default("markdown")
   })
 
+  /** The notes this person can read, and how to look up the other notes one of them includes */
+  async function includeView(uid: string, expand = false) {
+    const all = await cache.notesFor(uid)
+    const byId = new Map(all.map((n) => [n.id, n]))
+    const ctx: IncludeContext = { get: (id) => byId.get(id), reverse: reverseIndex(all), expand }
+    return { all, ctx }
+  }
+
+  /** A note as a response shows it, after a write */
+  async function show(uid: string, n: Note, fields: Fields = "full") {
+    return present(n, uid, fields, "markdown", (await includeView(uid)).ctx)
+  }
+
   /** Filters and sorts the user's notes from the cache */
-  async function find(uid: string, q: z.infer<typeof ListQuery>) {
-    let notes = await cache.notesFor(uid)
+  function find(all: Note[], ctx: IncludeContext, q: z.infer<typeof ListQuery>) {
+    let notes = all
     const terms = searchTerms(q.q ?? "")
     const since = q.updatedSince ? Date.parse(q.updatedSince) : 0
     notes = notes.filter((n) =>
@@ -109,7 +124,8 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
       && (!q.colour || n.colour === q.colour)
       && (!q.type || n.type === q.type)
       && (!q.pinned || n.pinned === (q.pinned === "true"))
-      && (!since || n.updatedAt > since))
+      // A note also counts as updated when a note it includes was
+      && (!since || n.updatedAt > since || effectiveStamp(n, ctx.get).effectiveUpdatedAt > since))
     const scored = notes.map((n) => ({ n, s: searchScore(n, terms) })).filter((x) => x.s > 0)
     const sort = q.sort ?? (terms.length ? "relevance" : "updated")
     scored.sort((a, b) =>
@@ -129,11 +145,12 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
 
   v1.get("/notes", need("notes:read"), h(async (req, res) => {
     const q = parse(ListQuery, req.query)
-    const all = await find(req.auth.uid, q)
+    const view = await includeView(req.auth.uid, q.expand === "includes")
+    const all = find(view.all, view.ctx, q)
     const start = decodeCursor(q.cursor)
     const page = all.slice(start, start + q.limit)
     res.json({
-      data: page.map((n) => present(n, req.auth.uid, q.fields as Fields, q.format as Format)),
+      data: page.map((n) => present(n, req.auth.uid, q.fields as Fields, q.format as Format, view.ctx)),
       total: all.length,
       nextCursor: start + q.limit < all.length ? encodeCursor(start + q.limit) : null
     })
@@ -141,8 +158,10 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
 
   v1.get("/notes/:id", need("notes:read"), h(async (req, res) => {
     const format = parse(z.enum(["markdown", "text", "tiptap"]).default("markdown"), req.query.format)
+    const expand = parse(z.enum(["includes"]).optional(), req.query.expand) === "includes"
     const n = await readNote(db, req.auth.uid, String(req.params.id))
-    res.json({ data: present(n, req.auth.uid, "full", format) })
+    const { ctx } = await includeView(req.auth.uid, expand)
+    res.json({ data: present(n, req.auth.uid, "full", format, ctx) })
   }))
 
   v1.get("/labels", need("notes:read"), h(async (req, res) => {
@@ -175,14 +194,15 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
   })
   v1.get("/context", need("notes:read"), h(async (req, res) => {
     const q = parse(ContextQuery, req.query)
-    const notes = (await find(req.auth.uid, q)).filter((n) => n.sensitivity === "none" || (n.sensitivity === "locked" && q.includeLocked === "true")).slice(0, q.limit)
+    const view = await includeView(req.auth.uid, q.expand === "includes")
+    const notes = find(view.all, view.ctx, q).filter((n) => n.sensitivity === "none" || (n.sensitivity === "locked" && q.includeLocked === "true")).slice(0, q.limit)
     const blocks: string[] = []
     const used: string[] = []
     let size = 0
     let truncated = false
     for (const n of notes) {
       const tags = [n.pinned && "pinned", ...n.labels.map((l) => `#${l}`), `updated ${new Date(n.updatedAt).toISOString().slice(0, 10)}`].filter(Boolean).join(", ")
-      const block = `${noteToMarkdown(n).trim() || "_(empty note)_"}\n_(${tags})_`
+      const block = `${noteToMarkdown(view.ctx.expand ? expandNote(n, view.ctx.get) : n).trim() || "_(empty note)_"}\n_(${tags})_`
       if (size + block.length + 2 > q.maxChars) { truncated = true; break }
       blocks.push(block); used.push(n.id); size += block.length + 2
     }
@@ -192,6 +212,12 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
   }))
 
   // ── Writing ──
+
+  /** Includes must point at notes this person can read, and must not loop */
+  function checkIncludes(body: RichNode, hostId: string | null, ctx: IncludeContext) {
+    const problems = includeProblems(body, hostId, ctx.get)
+    if (problems.length) throw new ApiError(422, "invalid", "A note can only include other notes you can read, and not in a loop", problems.map((m) => ({ path: "content", message: m })))
+  }
 
   const ItemIn = z.object({ text: z.string().max(2000), done: z.boolean().optional(), indent: z.number().int().min(0).max(2).optional() })
   const NoteIn = z.object({
@@ -214,14 +240,15 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
     const b = parse(NoteIn, req.body ?? {})
     if (b.groupIds) await checkGroups(db, req.auth.uid, b.groupIds)
     const type = b.type ?? (b.items ? "checklist" : "text")
-    const body = b.content ? textToRich(b.content) : null
+    const body = b.content ? textToRichWithIncludes(b.content) : null
+    if (body) checkIncludes(body, null, (await includeView(req.auth.uid)).ctx)
     const { note, created } = await createNote(db, req.auth.uid, {
       type, title: b.title ?? "", body, bodyText: body ? richToText(body) : "", items: toItems(b.items ?? []),
       labels: b.labels ?? [], colour: b.colour ?? "default", pinned: !!b.pinned, archived: !!b.archived,
       reminderAt: b.reminderAt ? Date.parse(b.reminderAt) : null, groupIds: b.groupIds ?? []
     }, key(req))
     cache.put(req.auth.uid, note)
-    res.status(created ? 201 : 200).json({ data: present(note, req.auth.uid) })
+    res.status(created ? 201 : 200).json({ data: await show(req.auth.uid, note) })
   }))
 
   const NotePatch = NoteIn.omit({ items: true, type: true }).extend({
@@ -233,12 +260,14 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
     const b = parse(NotePatch, req.body ?? {})
     if (b.groupIds) await checkGroups(db, req.auth.uid, b.groupIds)
     const contentChange = b.title !== undefined || b.content !== undefined
+    const view = await includeView(req.auth.uid)
     const n = await changeNote(db, req.auth.uid, String(req.params.id), (cur) => {
       const p: Partial<Note> = {}
       if (b.title !== undefined) p.title = b.title
       if (b.content !== undefined) {
         if (cur.type !== "text") throw new ApiError(409, "conflict", "This is a checklist: change its items instead")
-        p.body = textToRich(b.content); p.bodyText = richToText(p.body)
+        p.body = textToRichWithIncludes(b.content); p.bodyText = richToText(p.body)
+        checkIncludes(p.body, cur.id, view.ctx)
       }
       let labels = b.labels ?? cur.labels
       if (b.addLabels) labels = [...new Set([...labels, ...b.addLabels])]
@@ -255,13 +284,13 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
       return p
     }, key(req), { content: contentChange })
     cache.put(req.auth.uid, n)
-    res.json({ data: present(n, req.auth.uid) })
+    res.json({ data: await show(req.auth.uid, n) })
   }))
 
   const simple = (path: string, change: Change) => v1.post(`/notes/:id/${path}`, need("notes:write"), h(async (req, res) => {
     const n = await changeNote(db, req.auth.uid, String(req.params.id), change, key(req), { content: false })
     cache.put(req.auth.uid, n)
-    res.json({ data: present(n, req.auth.uid) })
+    res.json({ data: await show(req.auth.uid, n) })
   }))
   simple("pin", () => ({ pinned: true }))
   simple("unpin", () => ({ pinned: false }))
@@ -273,7 +302,7 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
   v1.delete("/notes/:id", need("notes:write"), h(async (req, res) => {
     const n = await changeNote(db, req.auth.uid, String(req.params.id), (cur) => (cur.trashedAt ? {} : { trashedAt: Date.now(), pinned: false }), key(req), { content: false })
     cache.put(req.auth.uid, n)
-    res.json({ data: present(n, req.auth.uid, "summary") })
+    res.json({ data: await show(req.auth.uid, n, "summary") })
   }))
 
   // ── Checklist items ──
@@ -293,7 +322,7 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
     }, key(req))
     cache.put(req.auth.uid, n)
     // On a retried request nothing new was added: return what's there
-    res.status(201).json({ data: present(n, req.auth.uid), added: added.map((i) => i.id) })
+    res.status(201).json({ data: await show(req.auth.uid, n), added: added.map((i) => i.id) })
   }))
 
   const findItem = (cur: Note, itemId: string) => {
@@ -310,7 +339,7 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
       return { items: cur.items.map((i) => (i.id === itemId ? { ...i, ...b, indent: b.indent ?? i.indent } : i)) }
     }, key(req))
     cache.put(req.auth.uid, n)
-    res.json({ data: present(n, req.auth.uid) })
+    res.json({ data: await show(req.auth.uid, n) })
   }))
 
   v1.delete("/notes/:id/items/:itemId", need("notes:write"), h(async (req, res) => {
@@ -321,7 +350,7 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
       return { items: cur.items.map((i) => (i.id === itemId ? { id: i.id, text: "", done: false, indent: 0, pos: i.pos, remindAt: null, deleted: true } : i)) }
     }, key(req))
     cache.put(req.auth.uid, n)
-    res.json({ data: present(n, req.auth.uid) })
+    res.json({ data: await show(req.auth.uid, n) })
   }))
 
   // ── Errors ──

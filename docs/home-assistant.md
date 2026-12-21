@@ -190,6 +190,67 @@ automation:
 
 Use a long random `webhook_id`: anyone who knows it can trigger the automation. To be stricter, check `X-Notes-Signature` in a small script before acting.
 
+## Notes that include other notes
+
+A note can show other notes inside it. Home Assistant doesn't see that by default: `content` has a `![Title](note:ID)` reference where the other note sits. Ask for it resolved with `expand=includes`, and use `etag` (or `effectiveUpdatedAt`) to notice when anything the note shows has changed, because the note's own `updatedAt` and `rev` don't move when an included note is edited.
+
+```yaml
+rest:
+  - resource: https://europe-west2-notes-16f97.cloudfunctions.net/api/v1/notes/YOUR_NOTE_ID?expand=includes&format=text
+    headers:
+      Authorization: !secret notes_auth
+    scan_interval: 300
+    sensor:
+      - name: "House jobs"
+        unique_id: notes_house_jobs
+        value_template: "{{ value_json.data.etag }}"   # changes when the note or anything in it changes
+        json_attributes_path: "$.data"
+        json_attributes:
+          - title
+          - asText            # the note with included notes written out
+          - effectiveUpdatedAt
+          - includes
+          - includedBy
+```
+
+Find the id with **Note settings › Copy note ID**, or search: `GET /notes?q=house&fields=summary` and read `data[].id`.
+
+To see which notes a note appears in (for example everything that shows the boiler note), read `includedBy`:
+
+```bash
+curl -s "$NOTES/notes/$BOILER" -H "Authorization: Bearer $TOKEN" | jq '.data.includedBy'
+```
+
+**React when something inside a note changes.** With a webhook set up (see above), editing an included note also sends an update for every note that includes it, with `reason: "included_note_changed"`. The payload says which note changed (`changedNoteId`) and the route (`path`). Fetch the master to get the new text:
+
+```yaml
+automation:
+  - alias: "House jobs changed (even through an included note)"
+    triggers:
+      - trigger: webhook
+        webhook_id: notes-changed-8f2c1b7e
+        allowed_methods: [POST]
+        local_only: false
+    conditions:
+      - condition: template
+        value_template: "{{ trigger.json.note.id == 'YOUR_NOTE_ID' }}"
+    actions:
+      - action: homeassistant.update_entity     # refresh the sensor above straight away
+        target:
+          entity_id: sensor.house_jobs
+      - action: notify.mobile_app_phone
+        data:
+          title: "House jobs changed"
+          message: >
+            {% if trigger.json.reason == 'included_note_changed' %}
+            A note inside it changed.
+            {% else %}
+            The note itself changed.
+            {% endif %}
+```
+
+Only notes you can read are resolved. A locked or encrypted note, a bank card, a deleted note or one that isn't shared with you shows as a short placeholder line, never its text.
+
 ## Let an AI assistant read your notes
 
 The `/context` endpoint returns your matching notes as one block of Markdown, sized for a language model's prompt. Encrypted notes are never included, and locked notes only if you ask for them.

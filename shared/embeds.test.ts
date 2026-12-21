@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { MAX_EMBED_DEPTH, outlineOn, embedNode, embedRef, expandEmbeds, includedIds, reaches, resolveEmbed, whyNotIncludable } from "./embeds"
+import { MAX_EMBED_DEPTH, outlineOn, embedNode, embedRef, expandEmbeds, includedIds, reaches, resolveEmbed, whyNotIncludable, listIncludes, reverseIndex, effectiveStamp, walkMasters, textToRichWithIncludes, includeProblems } from "./embeds"
 import { newNote, type Note, type RichNode } from "./model"
 import { noteToMarkdown, richToMarkdown, richToText, textToRich } from "./text"
 import { markdownToRich } from "./markdown"
@@ -124,5 +124,70 @@ describe("text and Markdown", () => {
 
   it("exports a note with includes as references, not copies", () => {
     expect(noteToMarkdown(note("a", { title: "Car", body: doc(embedNode("b", "Engine")) }))).toBe("# Car\n\n![Engine](note:b)")
+  })
+})
+
+describe("includes for the API", () => {
+  const master = (id: string, ...ids: string[]) => note(id, { body: doc(...ids.map((i) => embedNode(i, `snap ${i}`))), updatedAt: 10, rev: 1 })
+
+  it("lists includes in order with their current title and why one can't be read", () => {
+    const m = master("m", "a", "locked", "gone")
+    const get = lookup(m, note("a", { title: "Boiler" }), note("locked", { sensitivity: "locked", title: "Secret" }))
+    expect(listIncludes(m, get)).toEqual([
+      { noteId: "a", title: "Boiler", showTitle: true, status: "ok" },
+      { noteId: "locked", title: "snap locked", showTitle: true, status: "private" },
+      { noteId: "gone", title: "snap gone", showTitle: true, status: "missing" }
+    ])
+  })
+
+  it("finds the notes that include a note, skipping deleted ones", () => {
+    const idx = reverseIndex([master("m1", "a"), master("m2", "a", "b"), { ...master("m3", "a"), deletedAt: 5 }])
+    expect(idx.get("a")).toEqual(["m1", "m2"])
+    expect(idx.get("b")).toEqual(["m2"])
+  })
+
+  it("moves the effective time and etag when an included note changes, and when it stops being readable", () => {
+    const m = master("m", "a")
+    const a = (p: Partial<Note>) => note("a", { updatedAt: 5, rev: 1, ...p })
+    const before = effectiveStamp(m, lookup(m, a({})))
+    expect(before.effectiveUpdatedAt).toBe(10)
+    const edited = effectiveStamp(m, lookup(m, a({ updatedAt: 99, rev: 2 })))
+    expect(edited.effectiveUpdatedAt).toBe(99)
+    expect(edited.etag).not.toBe(before.etag)
+    const hidden = effectiveStamp(m, lookup(m, a({ sensitivity: "locked" })))
+    expect(hidden.etag).not.toBe(before.etag)
+    expect(effectiveStamp(m, lookup(m, a({}))).etag).toBe(before.etag)
+  })
+
+  it("counts changes in included notes of included notes, but stops at loops", () => {
+    const m = master("m", "a"), a = master("a", "b"), b = note("b", { updatedAt: 70, rev: 4, body: doc(embedNode("m")) })
+    expect(effectiveStamp(m, lookup(m, a, b)).effectiveUpdatedAt).toBe(70)
+  })
+
+  it("finds masters through several levels, once each, to the depth the app draws", async () => {
+    const parents: Record<string, string[]> = { d: ["c"], c: ["b", "x"], b: ["a"], a: ["z"], x: ["a"] }
+    const hits = await walkMasters("d", (id) => parents[id] ?? [])
+    expect(hits.map((h) => h.noteId)).toEqual(["c", "b", "x", "a"])
+    expect(hits.find((h) => h.noteId === "a")!.path).toEqual(["d", "c", "b", "a"])
+    expect(hits.map((h) => h.noteId)).not.toContain("z")
+    // A loop doesn't repeat
+    expect((await walkMasters("p", (id) => (id === "p" ? ["q"] : ["p"]))).map((h) => h.noteId)).toEqual(["q"])
+  })
+
+  it("turns include lines in text into include blocks", () => {
+    const d = textToRichWithIncludes('Intro\n![Boiler](note:abc-1)\n![Hidden](note:xyz "title=0")')
+    expect(includedIds(d)).toEqual(["abc-1", "xyz"])
+    expect(embedRef(d.content![1])).toEqual({ noteId: "abc-1", title: "Boiler", showTitle: true })
+    expect(embedRef(d.content![2]).showTitle).toBe(false)
+    expect(richToMarkdown(d)).toContain("![Boiler](note:abc-1)")
+  })
+
+  it("refuses includes of unreadable notes, itself and loops", () => {
+    const a = note("a", { body: doc(embedNode("host")) })
+    const get = lookup(a, note("host"), note("secret", { sensitivity: "encrypted" }))
+    const body = doc(embedNode("host"), embedNode("secret"), embedNode("nope"), embedNode("a"))
+    const problems = includeProblems(body, "host", get)
+    expect(problems).toHaveLength(4)
+    expect(includeProblems(doc(embedNode("a")), null, get)).toEqual([])
   })
 })

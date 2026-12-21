@@ -200,4 +200,9 @@ describe("users and tokens", () => {
   it("API tokens can't be written by clients", async () => {
     await assertFails(setDoc(doc(as(MARK), "apiTokens/t1"), { uid: MARK }))
   })
+
+  it("the index of who includes a note is for Cloud Functions only", async () => {
+    await assertFails(setDoc(doc(as(MARK), "includedBy/n1"), { masters: ["n2"] }))
+    await assertFails(getDoc(doc(as(MARK), "includedBy/n1")))
+  })
 })

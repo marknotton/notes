@@ -46,9 +46,22 @@ curl -s https://europe-west2-notes-16f97.cloudfunctions.net/api/v1/me -H "Author
 | Tick an item | `PATCH /notes/{id}/items/{itemId}` `{"done":true}` |
 | Edit a note | `PATCH /notes/{id}` (send only what changes) |
 | Bin a note | `DELETE /notes/{id}` (recoverable for 30 days) |
+| Note with included notes written out | `GET /notes/{id}?expand=includes` |
+| Which notes include this one | `includedBy` on `GET /notes/{id}` |
+| Did a note (or anything in it) change? | compare `etag` or `effectiveUpdatedAt` between polls; `updatedSince` counts both |
 | Labels / groups / who am I | `GET /labels`, `GET /groups`, `GET /me` |
 
 Lists return `{ "data": [...], "total": n, "nextCursor": … }`. Errors return `{ "error": { "code", "message" } }`.
+
+## Notes that include other notes
+
+Mark's notes can show other notes inside them. You don't see that unless you ask:
+
+- `includes` lists what a note shows (`noteId`, `title`, `status`), in order. `includedBy` lists the notes that show it, so you can find the master of a note.
+- `content` keeps `![Title](note:ID)` as a reference. Add **`expand=includes`** to `GET /notes/{id}`, `GET /notes` (with `fields=full`) or `GET /context` to get the included text written out. Anything unreadable (locked, encrypted, bank card, bin, not shared, loops, more than three levels deep) comes back as a placeholder line, never its content.
+- A note's own `updatedAt` and `rev` **don't change when an included note is edited**. To notice a change, compare `etag` or `effectiveUpdatedAt` (they cover everything the note shows), or use `updatedSince`, which counts both.
+- To add an include when writing, put `![Title](note:ID)` on a line of its own in `content`. Note: changing `content` replaces the whole text, so read the note first and send back the includes you want to keep. Never include a note unless Mark asked.
+- Webhooks: editing an included note also sends `note.updated` for each note that includes it (up to three levels), with `reason: "included_note_changed"`, `changedNoteId` and `path`. The master's own `rev` hasn't moved, so refetch it with `expand=includes`. Edits to a note's own text arrive with `reason: "note_changed"`.
 
 ## Rules for using it well
 
@@ -67,7 +80,7 @@ Lists return `{ "data": [...], "total": n, "nextCursor": … }`. Errors return `
 
 ## Reacting to changes (optional)
 
-With a webhook set up, Notes POSTs `note.created`, `note.updated` and `note.deleted` with a summary of the note, signed in the `X-Notes-Signature` header (HMAC-SHA256 of the raw body, keyed with the webhook secret). Check the signature before acting. Sensitive notes arrive with `sensitive: true` and no content. See the "react when a note changes" section of [home-assistant.md](home-assistant.md).
+With a webhook set up, Notes POSTs `note.created`, `note.updated` and `note.deleted` (with a `reason`, see above) with a summary of the note, signed in the `X-Notes-Signature` header (HMAC-SHA256 of the raw body, keyed with the webhook secret). Check the signature before acting. Sensitive notes arrive with `sensitive: true` and no content. See the "react when a note changes" section of [home-assistant.md](home-assistant.md).
 
 ## Suggested setup, in order
 

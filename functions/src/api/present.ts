@@ -1,3 +1,4 @@
+import { effectiveStamp, expandNote, listIncludes } from "../../../shared/embeds"
 import { liveItems, type Note } from "../../../shared/model"
 import { noteToMarkdown, noteToText, richToMarkdown, richToText } from "../../../shared/text"
 
@@ -9,7 +10,18 @@ export type Fields = "summary" | "full"
 export const WEB_URL = "https://notes.marknotton.uk"
 const iso = (ms: number | null | undefined) => (ms ? new Date(ms).toISOString() : null)
 
-export function present(n: Note, uid: string, fields: Fields = "full", format: Format = "markdown") {
+/** What the reader may see of other notes: for includes, and for who includes this one */
+export interface IncludeContext {
+  get: (id: string) => Note | undefined
+  /** Note id to the ids of the notes that directly include it */
+  reverse: Map<string, string[]>
+  /** Return the text of included notes inside the body */
+  expand: boolean
+}
+
+const NO_CONTEXT: IncludeContext = { get: () => undefined, reverse: new Map(), expand: false }
+
+export function present(n: Note, uid: string, fields: Fields = "full", format: Format = "markdown", ctx: IncludeContext = NO_CONTEXT) {
   const encrypted = n.sensitivity === "encrypted"
   const meta = {
     id: n.id,
@@ -32,19 +44,31 @@ export function present(n: Note, uid: string, fields: Fields = "full", format: F
     url: `${WEB_URL}/?note=${encodeURIComponent(n.id)}`
   }
   if (encrypted) return { ...meta, snippet: null }
+  const stamp = effectiveStamp(n, ctx.get)
+  const includedBy = (ctx.reverse.get(n.id) ?? []).map((id) => ctx.get(id)).filter((m): m is Note => !!m && !m.deletedAt && !m.trashedAt && m.sensitivity !== "encrypted")
+    .map((m) => ({ noteId: m.id, title: m.title || null }))
+  const relations = {
+    effectiveUpdatedAt: iso(stamp.effectiveUpdatedAt),
+    etag: stamp.etag,
+    includes: listIncludes(n, ctx.get),
+    includedBy
+  }
   const items = liveItems(n.items)
   if (fields === "summary") {
     const snippet = n.type === "checklist"
       ? items.slice(0, 5).map((i) => `${i.done ? "☑" : "☐"} ${i.text}`).join("\n")
       : n.bodyText.slice(0, 200)
-    return { ...meta, snippet, itemsDone: items.filter((i) => i.done).length, itemsTotal: items.length }
+    return { ...meta, ...relations, snippet, itemsDone: items.filter((i) => i.done).length, itemsTotal: items.length }
   }
+  const shown = ctx.expand ? expandNote(n, ctx.get) : n
   return {
     ...meta,
-    content: format === "tiptap" ? n.body : format === "text" ? richToText(n.body) : richToMarkdown(n.body),
+    ...relations,
+    expanded: ctx.expand,
+    content: format === "tiptap" ? shown.body : format === "text" ? richToText(shown.body) : richToMarkdown(shown.body),
     items: items.map((i) => ({ id: i.id, text: i.text, done: i.done, indent: i.indent, remindAt: iso(i.remindAt) })),
     links: n.links.map((l) => ({ url: l.url, title: l.title ?? null })),
-    asMarkdown: noteToMarkdown(n),
-    asText: noteToText(n)
+    asMarkdown: noteToMarkdown(shown),
+    asText: noteToText(shown)
   }
 }

@@ -200,3 +200,78 @@ describe("writing", () => {
     expect(r.body.error.code).toBe("bad_json")
   })
 })
+
+
+describe("included notes", () => {
+  const embed = (id: string, title = "") => ({ type: "noteEmbed", attrs: { noteId: id, title } })
+  const withBody = (...content: unknown[]) => ({ body: { type: "doc", content }, bodyText: "" })
+  const para = (t: string) => ({ type: "paragraph", content: [{ type: "text", text: t }] })
+
+  beforeEach(async () => {
+    await seedNote("boiler", { title: "Boiler", ...withBody(para("Service due in March")), bodyText: "Service due in March", updatedAt: 100, rev: 2 })
+    await seedNote("house", { title: "House", ...withBody(para("Jobs"), embed("boiler", "Boiler"), embed("secret", "Hidden thing"), embed("elsewhere", "Not mine")), updatedAt: 50, rev: 1 })
+    await seedNote("elsewhere", { title: "Lizzie only", ownerUid: LIZZIE, readers: [LIZZIE] })
+  })
+
+  it("lists includes with their status, and who includes a note", async () => {
+    const house = await request(app).get("/v1/notes/house").set(as("mark")).expect(200)
+    expect(house.body.data.includes).toEqual([
+      { noteId: "boiler", title: "Boiler", showTitle: true, status: "ok" },
+      { noteId: "secret", title: "Hidden thing", showTitle: true, status: "private" },
+      { noteId: "elsewhere", title: "Not mine", showTitle: true, status: "missing" }
+    ])
+    const boiler = await request(app).get("/v1/notes/boiler").set(as("mark")).expect(200)
+    expect(boiler.body.data.includedBy).toEqual([{ noteId: "house", title: "House" }])
+  })
+
+  it("resolves includes inline only on request, with placeholders for what can't be read", async () => {
+    const plain = await request(app).get("/v1/notes/house").set(as("mark")).expect(200)
+    expect(plain.body.data.expanded).toBe(false)
+    expect(plain.body.data.content).not.toContain("Service due in March")
+    const r = await request(app).get("/v1/notes/house?expand=includes").set(as("mark")).expect(200)
+    expect(r.body.data.expanded).toBe(true)
+    expect(r.body.data.content).toContain("Service due in March")
+    expect(r.body.data.content).toContain("locked or encrypted")
+    expect(r.body.data.content).toContain("isn't shared with you")
+    expect(r.body.data.asText).toContain("Service due in March")
+    const ctx = await request(app).get("/v1/context?expand=includes&q=house").set(as("mark")).expect(200)
+    expect(ctx.body.context).toContain("Service due in March")
+  })
+
+  it("stops loops", async () => {
+    await db.doc("notes/boiler").update({ body: { type: "doc", content: [embed("house", "House")] } })
+    cache.clear()
+    const r = await request(app).get("/v1/notes/house?expand=includes").set(as("mark")).expect(200)
+    expect(r.body.data.content).toContain("includes itself")
+  })
+
+  it("moves effectiveUpdatedAt and the etag when an included note changes, and updatedSince follows", async () => {
+    const a = (await request(app).get("/v1/notes/house").set(as("mark"))).body.data
+    expect(a.updatedAt).toBe(new Date(50).toISOString())
+    expect(a.effectiveUpdatedAt).toBe(new Date(100).toISOString())
+    const since = new Date(60).toISOString()
+    const list = await request(app).get(`/v1/notes?updatedSince=${encodeURIComponent(since)}&limit=100`).set(as("mark")).expect(200)
+    expect(list.body.data.map((n: { id: string }) => n.id).sort()).toEqual(["boiler", "house"])
+    await db.doc("notes/boiler").update({ updatedAt: 500, rev: 3, serverUpdatedAt: FieldValue.serverTimestamp() })
+    const b = (await request(app).get("/v1/notes/house").set(as("mark"))).body.data
+    expect(b.effectiveUpdatedAt).toBe(new Date(500).toISOString())
+    expect(b.etag).not.toBe(a.etag)
+  })
+
+  it("only shows includes the reader can read", async () => {
+    await db.doc("notes/house").update({ groupIds: ["family"], readers: [LIZZIE, MARK] })
+    await db.doc("notes/boiler").update({ groupIds: ["family"], readers: [LIZZIE, MARK] })
+    const r = await request(app).get("/v1/notes/house?expand=includes").set(as("lizzie")).expect(200)
+    expect(r.body.data.content).toContain("Service due in March")
+    expect(r.body.data.includes.find((i: { noteId: string }) => i.noteId === "elsewhere").status).toBe("ok")
+  })
+
+  it("writes includes from Markdown, and refuses ones that can't be read or would loop", async () => {
+    const ok = await request(app).post("/v1/notes").set(as("mark")).send({ title: "Index", content: "See:\n![Boiler](note:boiler)" }).expect(201)
+    expect(ok.body.data.includes).toMatchObject([{ noteId: "boiler", status: "ok" }])
+    await request(app).post("/v1/notes").set(as("mark")).send({ content: "![x](note:secret)" }).expect(422)
+    await request(app).post("/v1/notes").set(as("mark")).send({ content: "![x](note:elsewhere)" }).expect(422)
+    await request(app).patch("/v1/notes/boiler").set(as("mark")).send({ content: "![House](note:house)" }).expect(422)
+    await request(app).patch("/v1/notes/boiler").set(as("mark")).send({ content: "![me](note:boiler)" }).expect(422)
+  })
+})

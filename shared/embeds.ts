@@ -125,3 +125,136 @@ export function expandNote(n: Note, get: Lookup): Note {
 
 /** Whether the outline sidebar shows: as the note says, or by default when it includes other notes */
 export const outlineOn = (n: { outline?: boolean, body: RichNode | null }) => n.outline ?? includedIds(n.body).length > 0
+
+// ── Reading includes from outside the app (API and webhooks) ──────────────────
+
+export type IncludeStatus = "ok" | Exclude<Resolved["kind"], "ok">
+
+export interface IncludeInfo {
+  noteId: string
+  /** The included note's current title, or the snapshot kept in the block when it can't be read */
+  title: string | null
+  /** False when the include was set to hide the included note's title */
+  showTitle: boolean
+  status: IncludeStatus
+}
+
+/** Every include in a document, in order, each note once (the first block wins) */
+export function includeRefs(doc: RichNode | null | undefined): EmbedRef[] {
+  const out: EmbedRef[] = []
+  const walk = (n: RichNode) => {
+    if (n.type === EMBED_NODE) { const r = embedRef(n); if (r.noteId && !out.some((o) => o.noteId === r.noteId)) out.push(r); return }
+    n.content?.forEach(walk)
+  }
+  if (doc) walk(doc)
+  return out
+}
+
+/** What a note includes, as the reader of it may see it. Notes `get` can't find (or that can't be included) say why and show no live title */
+export function listIncludes(n: Note, get: Lookup): IncludeInfo[] {
+  return includeRefs(n.body).map((ref) => {
+    const r = resolveEmbed(ref.noteId, [n.id], get)
+    const title = r.kind === "ok" ? (r.note.title.trim() || r.note.outlineTitle?.trim() || ref.title || null) : ref.title || null
+    return { noteId: ref.noteId, title, showTitle: ref.showTitle, status: r.kind === "ok" ? "ok" : r.kind }
+  })
+}
+
+/** For each note id, the ids of the notes that include it directly (deleted notes are skipped) */
+export function reverseIndex(notes: Iterable<Note>): Map<string, string[]> {
+  const out = new Map<string, string[]>()
+  for (const n of notes) {
+    if (n.deletedAt) continue
+    for (const id of includedIds(n.body)) out.set(id, [...(out.get(id) ?? []), n.id])
+  }
+  return out
+}
+
+/** A short, stable fingerprint of a string (not secret: used for change detection only) */
+export function fingerprint(s: string): string {
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i)
+    h1 = Math.imul(h1 ^ c, 2654435761)
+    h2 = Math.imul(h2 ^ c, 1597334677)
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909)
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(16).padStart(14, "0")
+}
+
+const STAMP_VISIT_CAP = 200
+
+/**
+ * How recently a note has effectively changed, counting everything it shows by
+ * including other notes (as far as the reader may see them, to the same depth
+ * the app draws). `etag` changes whenever the note or anything it shows
+ * changes, or an included note stops being readable.
+ */
+export function effectiveStamp(n: Note, get: Lookup): { effectiveUpdatedAt: number, etag: string } {
+  let latest = n.updatedAt
+  const parts = [`${n.id}:${n.rev}`]
+  let visits = 0
+  const walk = (doc: RichNode | null, trail: string[]) => {
+    for (const id of includedIds(doc)) {
+      if (visits++ > STAMP_VISIT_CAP) return
+      const r = resolveEmbed(id, trail, get)
+      if (r.kind !== "ok") { parts.push(`${id}:${r.kind}`); continue }
+      latest = Math.max(latest, r.note.updatedAt)
+      parts.push(`${id}:${r.note.rev}`)
+      walk(r.note.body, [...trail, id])
+    }
+  }
+  walk(n.body, [n.id])
+  return { effectiveUpdatedAt: latest, etag: fingerprint(parts.join("|")) }
+}
+
+export interface MasterHit { noteId: string, /** Notes from the changed one up to this master */ path: string[] }
+
+/**
+ * Every note that includes `start`, directly or through other notes, up to
+ * `maxDepth` levels (the same depth the app draws). `parentsOf` lists the notes
+ * that directly include an id. Each master is reported once, by its shortest path.
+ */
+export async function walkMasters(start: string, parentsOf: (id: string) => string[] | Promise<string[]>, maxDepth = MAX_EMBED_DEPTH, cap = 50): Promise<MasterHit[]> {
+  const seen = new Set<string>([start])
+  const out: MasterHit[] = []
+  let frontier: MasterHit[] = [{ noteId: start, path: [start] }]
+  for (let depth = 0; depth < maxDepth && frontier.length && out.length < cap; depth++) {
+    const next: MasterHit[] = []
+    for (const hit of frontier) {
+      for (const p of await parentsOf(hit.noteId)) {
+        if (seen.has(p) || out.length >= cap) continue
+        seen.add(p)
+        const h = { noteId: p, path: [...hit.path, p] }
+        out.push(h); next.push(h)
+      }
+    }
+    frontier = next
+  }
+  return out
+}
+
+/** `![Title](note:ID)` on a line of its own, optionally with "title=0" to hide the included note's title */
+const INCLUDE_LINE = /^\s*!\[([^\]]*)\]\(note:([\w-]+)(?:\s+"([^"]*)")?\)\s*$/
+
+/** Plain text (Markdown-ish, one paragraph per line) to a document, turning include lines into include blocks */
+export function textToRichWithIncludes(text: string): RichNode {
+  const content: RichNode[] = text.replace(/\r\n/g, "\n").split(/\n/).map((line) => {
+    const m = INCLUDE_LINE.exec(line)
+    if (m) return embedNode(m[2], m[1], !/\btitle=0\b/.test(m[3] ?? ""))
+    return line ? { type: "paragraph", content: [{ type: "text", text: line }] } : { type: "paragraph" }
+  })
+  return { type: "doc", content }
+}
+
+/** Why a new body may not include what it does (empty when fine). `hostId` is the note being written, if it exists yet */
+export function includeProblems(body: RichNode | null, hostId: string | null, get: Lookup): string[] {
+  const out: string[] = []
+  for (const id of includedIds(body)) {
+    if (hostId && id === hostId) { out.push(`${id}: a note can't include itself`); continue }
+    const why = whyNotIncludable(get(id))
+    if (why) { out.push(`${id}: ${PLACEHOLDER[why]}`); continue }
+    if (hostId && reaches(id, hostId, get)) out.push(`${id}: it already includes this note, so including it would loop`)
+  }
+  return out
+}

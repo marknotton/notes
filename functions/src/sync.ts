@@ -1,6 +1,7 @@
 import { HttpsError, onCall } from "firebase-functions/v2/https"
 import { onSchedule } from "firebase-functions/v2/scheduler"
 import { bucket, db, Timestamp } from "./admin"
+import { rebuildIncludeIndex } from "./includes"
 
 // ── Sync helpers ──────────────────────────────────────────────────────────────
 
@@ -29,6 +30,8 @@ export const dailyCleanup = onSchedule({ schedule: "every day 03:15", timeZone: 
   const batch = db.batch()
   expired.docs.forEach((d) => batch.delete(d.ref))
   await batch.commit()
+  // Who includes whom: repairs the index, and fills it for notes written before it existed
+  await rebuildIncludeIndex().catch((e) => console.error("include index", e))
   // Old link previews
   const stale = await db.collection("unfurlCache").where("fetchedAt", "<", Date.now() - 7 * DAY).limit(500).get()
   const b2 = db.batch()
