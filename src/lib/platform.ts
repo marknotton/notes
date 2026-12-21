@@ -102,6 +102,19 @@ export async function copyText(text: string) {
   await navigator.clipboard.writeText(text)
 }
 
+/** A phone or tablet, where the share sheet is the natural way to send a picture on */
+export const isTouchDevice = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches
+
+/** Opens the share sheet with a picture. "blocked" means the browser wants a fresh tap first (Safari, after a slow render) */
+export async function sharePicture(blob: Blob, filename: string, mime: string): Promise<"shared" | "cancelled" | "blocked" | "unsupported"> {
+  const file = new File([blob], filename, { type: mime })
+  if (typeof navigator.canShare !== "function" || !navigator.canShare({ files: [file] })) return "unsupported"
+  try { await navigator.share({ files: [file], title: filename.replace(/\.[^.]+$/, "") }); return "shared" } catch (e) {
+    if (e instanceof DOMException && e.name === "AbortError") return "cancelled"
+    return e instanceof DOMException && e.name === "NotAllowedError" ? "blocked" : "unsupported"
+  }
+}
+
 // ── Saving files ──────────────────────────────────────────────────────────────
 
 /**
@@ -110,9 +123,9 @@ export async function copyText(text: string) {
  * share sheet (so it can go to Drive or be saved to Files), and falls back to a
  * download. Returns how it went, or "cancelled" if the person closed the dialog.
  */
-export async function saveFile(blob: Blob, filename: string, mime: string): Promise<"saved" | "shared" | "downloaded" | "cancelled"> {
+export async function saveFile(blob: Blob, filename: string, mime: string, opts: { description?: string, share?: boolean } = {}): Promise<"saved" | "shared" | "downloaded" | "cancelled"> {
   const file = new File([blob], filename, { type: mime })
-  if (isAndroid && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+  if ((opts.share ?? isAndroid) && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
     try { await navigator.share({ files: [file], title: filename }); return "shared" } catch (e) {
       if (e instanceof DOMException && e.name === "AbortError") return "cancelled"
     }
@@ -121,7 +134,7 @@ export async function saveFile(blob: Blob, filename: string, mime: string): Prom
   const picker = (window as Window & { showSaveFilePicker?: Picker }).showSaveFilePicker
   if (picker && !isTauri) {
     try {
-      const h = await picker({ suggestedName: filename, types: [{ description: "Notes backup", accept: { [mime]: [/\.[^.]+$/.exec(filename)?.[0] ?? ".zip"] } }] })
+      const h = await picker({ suggestedName: filename, types: [{ description: opts.description ?? "Notes backup", accept: { [mime]: [/\.[^.]+$/.exec(filename)?.[0] ?? ".zip"] } }] })
       const w = await h.createWritable()
       await w.write(blob)
       await w.close()

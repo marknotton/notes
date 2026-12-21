@@ -5,6 +5,7 @@ import { Modal } from "../components/Dialogs"
 import { Toggle } from "../components/SettingsDialog"
 import { outlineOn } from "../../shared/embeds"
 import { headingsOf } from "../../shared/structure"
+import { isTouchDevice } from "../lib/platform"
 
 // ── Settings for one note ─────────────────────────────────────────────────────
 // A dialog on top of the open note. Every row says what it does. The buttons in
@@ -28,6 +29,9 @@ export interface NoteSettingsActions {
   copyId: () => void
   copyLink: () => void
   copyReference: () => void
+  saveImage: () => void
+  /** Absent where the browser can't put a picture on the clipboard */
+  copyImage?: () => void
   duplicate: () => void
   trash: () => void
 }
@@ -135,6 +139,8 @@ export function NoteSettings({ note, set, actions, onClose, reminderText }: Prop
           <Line label="Copy note ID" hint="The note's unique ID, to refer to it from an AI agent, a script or the API."><button className="btn btn--sm btn--secondary" onClick={actions.copyId}>Copy</button></Line>
           <Line label="Copy link" hint="A link that opens this note. It only works for people who can already see the note, such as you or anyone it's shared with."><button className="btn btn--sm btn--secondary" onClick={actions.copyLink}>Copy</button></Line>
           <Line label="Copy details for an agent" hint="The ID, title, type and link together. Never the text or any card details, and no title for encrypted notes."><button className="btn btn--sm btn--secondary" onClick={actions.copyReference}>Copy</button></Line>
+          <Line label="Save as image" hint={`Makes one picture of the whole note, however long, with its colour, background and pictures but none of the buttons. ${isTouchDevice() ? "Opens your share sheet, so you can send it or save it to Photos." : "Saves it as a file."} Bank card details are never included.${encrypted || note.sensitivity === "locked" ? " It shows the note's text, so it isn't protected once it's shared." : ""}`}><button className="btn btn--sm btn--secondary" onClick={actions.saveImage}>{isTouchDevice() ? "Share" : "Save"}</button></Line>
+          {actions.copyImage && <Line label="Copy as image" hint="Puts the same picture on the clipboard, ready to paste into a message or a document."><button className="btn btn--sm btn--secondary" onClick={actions.copyImage}>Copy</button></Line>}
           <Line label="Make a copy" hint="Duplicates the note. The copy isn't pinned or shared."><button className="btn btn--sm btn--secondary" onClick={actions.duplicate}>Duplicate</button></Line>
           <Line label="Move to bin" hint="Removes the note. It stays in the bin for 30 days first."><button className="btn btn--sm btn--danger" onClick={actions.trash}>Move to bin</button></Line>
         </Section>

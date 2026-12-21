@@ -1128,3 +1128,8 @@ html.theming *, html.theming *::before, html.theming *::after {
 .group-head .view-title { margin-bottom: 0; }
 .group-head .btn { align-self: center; margin-left: auto; }
 .groups__intro { margin: 0 0 12px; max-width: 62ch; }
+
+/* A note drawn off screen to be saved as a picture (src/notes/CardShot.tsx) */
+.shot { position: fixed; left: -10000px; top: 0; padding: 24px; pointer-events: none; color: var(--text); font-family: var(--font); font-size: var(--fs); line-height: 1.5; }
+.shot .card, .shot .card:hover { transform: none; box-shadow: var(--shadow-sm); padding-bottom: calc(var(--pad) + 2px); }
+.shot .card .rich--preview, .shot .card .rich--preview:has(.embed) { max-height: none; overflow: visible; mask-image: none; }

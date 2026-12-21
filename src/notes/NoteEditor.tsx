@@ -3,15 +3,17 @@ import { contentDiffers, same } from "../../shared/merge"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { repairRawMarkdown } from "../../shared/markdown"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
-import { IconArchive, IconCard, IconBell, IconEyeOff, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash, IconLock } from "../icons"
+import { IconArchive, IconCard, IconBell, IconEyeOff, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash, IconLock, IconCamera } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { useMediaQuery } from "../hooks/useMediaQuery"
-import { copyText, errorMessage } from "../lib/platform"
+import { copyText, errorMessage, isTouchDevice, saveFile, sharePicture } from "../lib/platform"
+import { imageName, renderCard, type CardImage } from "../lib/cardImage"
+import { CardShot } from "./CardShot"
 import type { NoteStore } from "../lib/store/noteStore"
 import { uuid } from "../lib/store/noteStore"
 import { Popover, usePopover } from "../components/Popover"
-import { toast } from "../components/Toasts"
+import { dismiss, toast } from "../components/Toasts"
 import type { useDialogs } from "../components/Dialogs"
 import { Checklist } from "./Checklist"
 import { ColourPicker, LabelPicker, ReminderDialog } from "./pickers"
@@ -367,6 +369,46 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
               if (!added.length) { toast(skipped[0] ?? "Couldn't use that picture", { kind: "error" }); return }
               set({ attachments: draft.attachments.map((a) => (a.id === id ? added[0] : a)) })
             } } : undefined
+  // Saving the note as one picture: drawn off screen at full height, then saved or sent on
+  const [shot, setShot] = useState<null | { note: Note, run: (el: HTMLElement) => void }>(null)
+  const making = useRef(false)
+  const makeImage = async (how: "send" | "copy") => {
+    const n = draftRef.current
+    if (making.current) return
+    if (isEmptyNote(n)) { toast("Add something to the note first"); return }
+    if (n.sensitivity !== "none" && !await dialogs.confirm({
+      title: "Make a picture of this private note?",
+      body: `This ${n.sensitivity === "encrypted" ? "encrypted" : "locked"} note is open now, so the picture shows its text. Once it's saved or sent it isn't protected any more.${n.card ? " Bank card details are never included." : ""}`,
+      confirmLabel: "Make picture"
+    })) return
+    making.current = true
+    const wait = toast("Making a picture…", { ms: 30_000 })
+    try {
+      const page = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#ffffff"
+      const img = await new Promise<CardImage>((resolve, reject) => setShot({ note: n, run: (el) => { renderCard(el, { format: how === "copy" ? "png" : "auto", background: page }).then(resolve, reject) } }))
+      const kb = img.blob.size < 1_000_000 ? `${Math.max(1, Math.round(img.blob.size / 1024))} KB` : `${(img.blob.size / 1_000_000).toFixed(1)} MB`
+      if (how === "copy") {
+        await navigator.clipboard.write([new ClipboardItem({ [img.mime]: img.blob })])
+        toast(`Copied as an image (${kb})`)
+        return
+      }
+      const name = imageName(n.title, img.ext)
+      const send = async (): Promise<void> => {
+        const r = isTouchDevice() ? await sharePicture(img.blob, name, img.mime) : "unsupported"
+        if (r === "blocked") { toast(`Picture ready (${kb})`, { ms: 20_000, action: { label: "Share", run: () => void send() } }); return }
+        if (r === "shared" || r === "cancelled") return
+        const saved = await saveFile(img.blob, name, img.mime, { description: "Note picture", share: false })
+        if (saved !== "cancelled") toast(`Saved as ${name} (${kb})`)
+      }
+      await send()
+    } catch (e) {
+      toast(`Couldn't make the picture. ${errorMessage(e)}`, { kind: "error", ms: 7000 })
+    } finally {
+      dismiss(wait)
+      setShot(null)
+      making.current = false
+    }
+  }
   const picturePop = usePopover()
   const [styling, setStyling] = useState(false)
   const featured = featuredPictures(draft)[0]
@@ -468,6 +510,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             {editorHooks.addLink && <button className="btn btn--icon" aria-label="Add a link preview" title="Add a link preview" onClick={() => editorHooks.addLink?.(draft, set, dialogs)}><IconLink /></button>}
             <button className="btn btn--icon" aria-label={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} title={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} onClick={draft.type === "checklist" ? toText : toChecklist}>{draft.type === "checklist" ? <IconText /> : <IconList />}</button>
             <button className="btn btn--icon" aria-label={draft.archived ? "Restore from archive" : "Archive"} title={draft.archived ? "Restore from archive" : "Archive"} onClick={() => set({ archived: !draft.archived })}>{draft.archived ? <IconUnarchive /> : <IconArchive />}</button>
+            <button className="btn btn--icon" aria-label="Save as image" title="Save as image" onClick={() => void makeImage("send")}><IconCamera /></button>
             <button className="btn btn--icon" aria-label="Note settings" title="Note settings" onClick={() => setShowSettings(true)}><IconGear /></button>
           </div>
           <span className={`editor__status${state === "error" ? " is-error" : dirty ? " is-dirty" : ""}`} aria-live="polite" title={persisted.current ? formatEdited(draft.updatedAt) : undefined}>
@@ -528,6 +571,8 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             copyText: () => void copyText(noteToClipboard(expandNote(draftRef.current, store.get.bind(store)))).then(() => toast("Copied")),
             copyId: () => void copyText(draftRef.current.id).then(() => toast("Note ID copied")),
             copyLink: () => void copyText(noteLink(draftRef.current.id)).then(() => toast("Link copied")),
+            saveImage: () => { setShowSettings(false); void makeImage("send") },
+            copyImage: typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function" ? () => { setShowSettings(false); void makeImage("copy") } : undefined,
             copyReference: () => void copyText(noteReference(draftRef.current)).then(() => toast("Details copied")),
             copyMarkdown: () => void copyText(tidyCopy(noteToMarkdown(expandNote(draftRef.current, store.get.bind(store))))).then(() => toast("Copied as Markdown")),
             duplicate: async () => {
@@ -543,6 +588,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             }
           }} />
       )}
+      {shot && <CardShot note={shot.note} onReady={shot.run} />}
       {picker && <NotePicker store={store} hostId={draft.id} already={includedIds(draft.body)} onDone={(v) => { picker.resolve(v); setPicker(null) }} />}
       {reminderFor && <ReminderDialog current={reminderFor.current} onDone={(v) => { reminderFor.resolve(v); setReminderFor(null) }} />}
     </div>
