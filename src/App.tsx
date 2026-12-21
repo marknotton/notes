@@ -184,7 +184,7 @@ export default function App() {
         <SensitivityDialog vault={vault} note={vaultUi.note} signedIn={!!user} onClose={() => setVaultUi(null)}
           onPick={(s) => { vaultUi.set({ sensitivity: s }); if (s !== vaultUi.note.sensitivity && !settings.autosave) toast(s === "encrypted" ? "Save the note to encrypt it" : s === "locked" ? "Save the note to lock it" : "Save the note to apply this") }} />
       )}
-      {showAbout && <AboutDialog onClose={() => setShowAbout(false)} />}
+      {showAbout && <AboutDialog user={user} store={store} engine={engine} settings={settings} onClose={() => setShowAbout(false)} />}
       {dialogs.node}
       <UpdateNotice />
       <Toasts />

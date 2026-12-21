@@ -2,8 +2,11 @@ import React from "react"
 import ReactDOM from "react-dom/client"
 import App from "./App"
 import { isAndroidApp, isDesktop, isMac, isTauri } from "./lib/platform"
+import { installLogCapture } from "./lib/debug"
 import { registerServiceWorker } from "./lib/pwa"
 import "./styles.css"
+
+installLogCapture()
 
 const root = document.documentElement
 root.classList.add(isTauri ? "is-app" : "is-web")

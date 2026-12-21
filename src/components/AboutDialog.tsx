@@ -1,14 +1,41 @@
+import { useState } from "react"
+import type { User } from "firebase/auth"
 import { IconX, Logo } from "../icons"
 import { APP_VERSION, CREDITS, HISTORY, type Release as ReleaseInfo } from "../lib/about"
-import { REPO_URL, WEB_URL, isTauri } from "../lib/platform"
+import { buildDebugReport } from "../lib/debug"
+import { REPO_URL, WEB_URL, copyText, errorMessage, isTauri } from "../lib/platform"
+import type { AppSettings } from "../lib/settings"
+import type { NoteStore } from "../lib/store/noteStore"
+import type { SyncEngine } from "../lib/sync/engine"
 import { useAppDownload } from "../lib/download"
 import { Modal } from "./Dialogs"
+import { toast } from "./Toasts"
 import { UpdatePanel } from "./Updates"
 
 // ── About Notes ───────────────────────────────────────────────────────────────
 
-export function AboutDialog({ onClose }: { onClose: () => void }) {
+interface Props { user: User | null, store: NoteStore | null, engine: SyncEngine | null, settings: AppSettings | null, onClose: () => void }
+
+export function AboutDialog({ user, store, engine, settings, onClose }: Props) {
   const download = useAppDownload()
+  const [copying, setCopying] = useState(false)
+  const [manual, setManual] = useState<string | null>(null)
+
+  async function copyDebug() {
+    setCopying(true)
+    try {
+      const report = await buildDebugReport({ user, store, engine, settings })
+      try {
+        await copyText(report)
+        toast("Debug info copied")
+      } catch {
+        // Clipboard blocked: show it so it can be copied by hand
+        setManual(report)
+      }
+    } catch (e) {
+      toast(`Couldn't build the debug info: ${errorMessage(e)}`, { kind: "error" })
+    } finally { setCopying(false) }
+  }
   return (
     <Modal onCancel={onClose}>
       <div className="settings about">
@@ -32,6 +59,13 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             </div>
             <UpdatePanel />
           </div>
+        </section>
+
+        <section className="settings__section">
+          <span className="panel__label">Troubleshooting</span>
+          <p className="text-3">Copies versions, sync state, counts and recent errors to the clipboard, ready to paste to whoever is fixing a problem. It never includes note text, titles, card details, keys or sign-in tokens.</p>
+          <div><button className="btn" onClick={copyDebug} disabled={copying}>{copying ? "Collecting…" : "Copy debug info"}</button></div>
+          {manual && <textarea className="input" readOnly rows={10} value={manual} aria-label="Debug info" onFocus={(e) => e.currentTarget.select()} />}
         </section>
 
         <section className="settings__section">
