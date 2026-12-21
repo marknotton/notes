@@ -55,7 +55,8 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
   const ratio = shapeRatio(shape, att)
   const winW = editingOpen ? OPEN_WIDTH : defaults.cardWidth
   const winH = match ? Math.min(defaults.maxHeight, winW / ratio) : winW / ratio
-  const scale = Math.min(520 / winW, (window.innerHeight * 0.5) / winH)
+  // Never wider than the screen, and on a phone no taller than about 40% of it so the controls stay in reach
+  const scale = Math.min(Math.min(520, window.innerWidth - 32) / winW, (window.innerHeight * (window.innerWidth <= 760 ? 0.4 : 0.5)) / winH)
   const boxW = Math.round(winW * scale), boxH = Math.round(winH * scale)
 
   const set = (p: Partial<PictureFrame>) => setSide((cur) => ({ ...cur, frame: { ...cur.frame, ...p } }))

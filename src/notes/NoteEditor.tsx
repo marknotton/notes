@@ -5,6 +5,7 @@ import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } fro
 import { IconArchive, IconCard, IconBell, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
+import { useMediaQuery } from "../hooks/useMediaQuery"
 import { copyText, errorMessage } from "../lib/platform"
 import type { NoteStore } from "../lib/store/noteStore"
 import { uuid } from "../lib/store/noteStore"
@@ -328,6 +329,26 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
     : dirty ? "Unsaved changes"
     : persisted.current ? syncLabel(store.isPending(note.id)) : "New note"
 
+  const removePicture = async (id: string) => {
+    if (!(await dialogs.confirm({ title: "Remove this picture?", body: "It will be taken off the note.", confirmLabel: "Remove", danger: true }))) return false
+    set({ attachments: draftRef.current.attachments.filter((a) => a.id !== id) })
+    return true
+  }
+  // On a phone the pictures scroll with the text, so more of the note is visible; on a bigger screen they stay pinned above it
+  const phone = useMediaQuery("(max-width: 760px)")
+  const pictures = featuredPictures(draft).length > 0 ? (
+
+      <div className="editor__pics">
+        <AttachmentStrip note={draft} onClose={() => void close()} onRemove={removePicture}
+          framing={framing ? { onView: (v) => set(v), onFrame: (id, frames) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _a, frameOpen: _b, ...rest } = a; return { ...rest, ...frames } }) }),
+            onReplace: async (id, file) => {
+              const { added, skipped } = await addImages(store, note.id, [file])
+              if (!added.length) { toast(skipped[0] ?? "Couldn't use that picture", { kind: "error" }); return }
+              set({ attachments: draft.attachments.map((a) => (a.id === id ? added[0] : a)) })
+            } } : undefined} />
+      </div>
+  ) : null
+
   return (
     <InlinePictures.Provider value={draft.attachments}>
     <div className="modal-backdrop editor-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) void close() }}>
@@ -347,17 +368,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         )}
         {error && <div className="banner banner--error editor__banner"><IconAlert /> <span>Couldn't save on this device: {error}</span> <button className="btn btn--sm btn--secondary" onClick={() => void save()}>Try again</button></div>}
 
-        {featuredPictures(draft).length > 0 && (
-          <div className="editor__pics">
-            <AttachmentStrip note={draft} onRemove={async (id: string) => { if (await dialogs.confirm({ title: "Remove this picture?", body: "It will be taken off the note.", confirmLabel: "Remove", danger: true })) set({ attachments: draft.attachments.filter((a) => a.id !== id) }) }}
-              framing={framing ? { onView: (v) => set(v), onFrame: (id, frames) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _a, frameOpen: _b, ...rest } = a; return { ...rest, ...frames } }) }),
-                onReplace: async (id, file) => {
-                  const { added, skipped } = await addImages(store, note.id, [file])
-                  if (!added.length) { toast(skipped[0] ?? "Couldn't use that picture", { kind: "error" }); return }
-                  set({ attachments: draft.attachments.map((a) => (a.id === id ? added[0] : a)) })
-                } } : undefined} />
-          </div>
-        )}
+        {!phone && pictures}
 
         <div className="editor__head">
           <input className="editor__title" placeholder="Title" value={draft.title} maxLength={300} onChange={(e) => set({ title: e.target.value })}
@@ -373,6 +384,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         <div className={`editor__split${draft.outline ? " has-outline" : ""}`}>
         {draft.outline && <Outline body={draft.body} />}
         <div className="editor__body">
+          {phone && pictures}
           {draft.type === "checklist" && (
             <div className="editor__desc">
               <RichEditor compact value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} placeholder="Add a description…" promptForLink={promptForLink} />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react"
 import { featuredPictures, type Attachment, type Note, PictureFit, PictureFrame, PictureShape } from "../../shared/model"
-import { IconChevronRight, IconImage, IconX } from "../icons"
+import { IconChevronRight, IconImage, IconTrash, IconX } from "../icons"
 import { useAttachmentUrl } from "../lib/attachments"
 import { FrameEditor } from "./FrameEditor"
 import { pictureVars, pictureView, shapeRatio, usePictureDefaults } from "./pictureOptions"
@@ -32,7 +32,7 @@ function Picture({ att, view, shape, fit, maxHeight, onClick, children }: { att:
   )
 }
 
-export function AttachmentStrip({ note, compact, onRemove, framing }: { note: Note, compact?: boolean, onRemove?: (id: string) => void, framing?: Framing }) {
+export function AttachmentStrip({ note, compact, onClose, onRemove, framing }: { note: Note, compact?: boolean, onClose?: () => void, onRemove?: (id: string) => Promise<boolean>, framing?: Framing }) {
   const [open, setOpen] = useState<number | null>(null)
   const defaults = usePictureDefaults()
   const view = compact ? "card" : "open"
@@ -48,20 +48,22 @@ export function AttachmentStrip({ note, compact, onRemove, framing }: { note: No
       <div className={`pics pics--${Math.min(shown.length, 4)}${compact ? " pics--card" : ""}`} data-fit={fit}>
         {shown.map((a, i) => (
           <Picture key={a.id} att={a} view={view} shape={shape} fit={fit} maxHeight={defaults.maxHeight} onClick={compact ? undefined : () => setOpen(i)}>
-            {onRemove && <button className="btn btn--icon btn--sm pic__remove" aria-label={`Remove ${a.name}`} title="Remove picture" onClick={(e) => { e.stopPropagation(); onRemove(a.id) }}><IconX /></button>}
+            {onClose && <button className="btn btn--icon btn--sm pic__remove" aria-label="Close note" title="Close note" onClick={(e) => { e.stopPropagation(); onClose() }}><IconX /></button>}
             {compact && extra > 0 && i === shown.length - 1 && <span className="pic__more">+{extra}</span>}
           </Picture>
         ))}
       </div>
-      {open !== null && <Lightbox pics={pics} start={open} onClose={() => setOpen(null)} framing={framing} note={note} />}
+      {open !== null && <Lightbox pics={pics} start={open} onClose={() => setOpen(null)} framing={framing} note={note} onRemove={onRemove} />}
     </>
   )
 }
 
 /** Full-size viewer: arrow keys to move, Escape to close */
-export function Lightbox({ pics, start, onClose, framing, note }: { pics: Attachment[], start: number, onClose: () => void, framing?: Framing, note?: Note }) {
+export function Lightbox({ pics, start, onClose, framing, note, onRemove }: { pics: Attachment[], start: number, onClose: () => void, framing?: Framing, note?: Note, onRemove?: (id: string) => Promise<boolean> }) {
   const [i, setI] = useState(start)
   const [framingNow, setFramingNow] = useState(false)
+  // A picture can be deleted from here, so the position may have moved past the end
+  const at = Math.min(i, pics.length - 1)
   const go = (d: number) => setI((x) => (x + d + pics.length) % pics.length)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -76,21 +78,26 @@ export function Lightbox({ pics, start, onClose, framing, note }: { pics: Attach
   if (framingNow && framing && note) {
     return (
       <div className="lightbox modal-backdrop">
-        <FrameEditor key={pics[i].id} att={pics[i]} note={note} onView={framing.onView}
+        <FrameEditor key={pics[at].id} att={pics[at]} note={note} onView={framing.onView}
           onCancel={() => setFramingNow(false)} onReplace={framing.onReplace}
-          onDone={(frames, v) => { framing.onView(v); framing.onFrame(pics[i].id, frames); setFramingNow(false) }} />
+          onDone={(frames, v) => { framing.onView(v); framing.onFrame(pics[at].id, frames); setFramingNow(false) }} />
       </div>
     )
   }
   return (
     <div className="lightbox modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <LightboxImage key={pics[i].id} att={pics[i]} />
+      <LightboxImage key={pics[at].id} att={pics[at]} />
       <button className="btn btn--icon lightbox__close" aria-label="Close" onClick={onClose}><IconX /></button>
-      {framing && <button className="btn btn--secondary lightbox__frame" onClick={() => setFramingNow(true)}>Style picture</button>}
+      {(framing || onRemove) && (
+        <div className="lightbox__acts">
+          {framing && <button className="btn btn--secondary" onClick={() => setFramingNow(true)}>Style picture</button>}
+          {onRemove && <button className="btn btn--secondary lightbox__delete" onClick={async () => { if (await onRemove(pics[at].id)) { if (pics.length < 2) onClose() } }}><IconTrash /> Delete</button>}
+        </div>
+      )}
       {pics.length > 1 && <>
         <button className="btn btn--icon lightbox__nav lightbox__nav--prev" aria-label="Previous picture" onClick={() => go(-1)}><IconChevronRight /></button>
         <button className="btn btn--icon lightbox__nav lightbox__nav--next" aria-label="Next picture" onClick={() => go(1)}><IconChevronRight /></button>
-        <span className="lightbox__count">{i + 1} of {pics.length}</span>
+        <span className="lightbox__count">{at + 1} of {pics.length}</span>
       </>}
     </div>
   )
