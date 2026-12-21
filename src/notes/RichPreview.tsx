@@ -30,6 +30,7 @@ function block(n: RichNode, key: number | string, pictures: Attachment[], exact?
     case "listItem": return <li key={key}>{kids()}</li>
     case "taskList": return <ul key={key} className="rich__tasks">{kids()}</ul>
     case "taskItem": return <li key={key} className={n.attrs?.checked ? "is-done" : ""}><span className="rich__tick" aria-hidden>{n.attrs?.checked ? "☑" : "☐"}</span><div>{kids()}</div></li>
+    case "box": return <div key={key} className="rich-box">{kids()}</div>
     case "blockquote": return <blockquote key={key}>{kids()}</blockquote>
     case "codeBlock": return <pre key={key}><code>{inline(n.content)}</code></pre>
     case "horizontalRule": return <hr key={key} />

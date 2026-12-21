@@ -159,3 +159,29 @@ describe("small headings", () => {
     expect(richToMarkdown({ type: "doc", content: doc.content!.slice(0, 3) })).toBe("# One\n\n## Two\n\n### Three")
   })
 })
+
+describe("boxes", () => {
+  const md = ":::box\n## Inside\n\nSome text\n\n- one\n- two\n:::\n\nAfter"
+
+  it("reads a :::box block with other blocks inside, and text after it", () => {
+    const doc = markdownToRich(md)
+    expect(doc.content!.map((n) => n.type)).toEqual(["box", "paragraph"])
+    expect(doc.content![0].content!.map((n) => n.type)).toEqual(["heading", "paragraph", "bulletList"])
+  })
+
+  it("round-trips through Markdown", () => {
+    expect(roundTrip(md)).toBe(md)
+  })
+
+  it("nests boxes and keeps an empty box usable", () => {
+    const doc = markdownToRich(":::box\nouter\n\n:::box\ninner\n:::\n:::")
+    expect(doc.content).toHaveLength(1)
+    expect(doc.content![0].content!.map((n) => n.type)).toEqual(["paragraph", "box"])
+    expect(markdownToRich(":::box\n:::").content![0].content).toEqual([{ type: "paragraph" }])
+  })
+
+  it("reads as text with the box's words, and counts as Markdown when pasted", () => {
+    expect(richToText(markdownToRich(md))).toContain("Some text")
+    expect(looksLikeMarkdown(":::box\nhello\n:::")).toBe(true)
+  })
+})

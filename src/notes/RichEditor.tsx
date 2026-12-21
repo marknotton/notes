@@ -8,13 +8,14 @@ import type { RichNode } from "../../shared/model"
 import { looksLikeMarkdown, markdownToRich } from "../../shared/markdown"
 import { richToMarkdown } from "../../shared/text"
 import { dashesToRules, isDashLine } from "../../shared/structure"
-import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconH3, IconImage, IconInclude, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
+import { IconBold, IconBox, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconH3, IconImage, IconInclude, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
 import { openExternal } from "../lib/platform"
 import { safeHref } from "../../shared/links"
 import { BareLinks } from "./bareLinks"
 import { extraExtensions } from "./editorExtensions"
 import { NoteImage } from "./NoteImage"
 import { NoteEmbed } from "./NoteEmbed"
+import { Box } from "./Box"
 import { embedNode } from "../../shared/embeds"
 import { TEXT_SIZES, TextSize } from "./TextSize"
 import { Popover, usePopover } from "../components/Popover"
@@ -68,6 +69,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
       TaskList,
       NoteImage,
       NoteEmbed,
+      Box,
       TextSize,
       BareLinks,
       DashLine,
@@ -173,7 +175,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude }: { 
     selector: ({ editor: e }) => ({
       bold: e.isActive("bold"), italic: e.isActive("italic"), underline: e.isActive("underline"), strike: e.isActive("strike"),
       h1: e.isActive("heading", { level: 1 }), h2: e.isActive("heading", { level: 2 }), h3: e.isActive("heading", { level: 3 }),
-      bullet: e.isActive("bulletList"), ordered: e.isActive("orderedList"), task: e.isActive("taskList"), quote: e.isActive("blockquote"), code: e.isActive("codeBlock"),
+      bullet: e.isActive("bulletList"), ordered: e.isActive("orderedList"), task: e.isActive("taskList"), quote: e.isActive("blockquote"), box: e.isActive("box"), code: e.isActive("codeBlock"),
       link: e.isActive("link"), size: (e.getAttributes("textSize").size as string | undefined) ?? "normal", canUndo: e.can().undo(), canRedo: e.can().redo()
     })
   })
@@ -212,6 +214,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude }: { 
       <T on={s.ordered} label="Numbered list" onClick={() => chain().toggleOrderedList().run()}><IconNumbers /></T>
       <T on={s.task} label="Checklist" onClick={() => chain().toggleTaskList().run()}><IconCheckbox /></T>
       <T on={s.quote} label="Quote" onClick={() => chain().toggleBlockquote().run()}><IconQuote /></T>
+      <T on={s.box} label="Box around the text" onClick={() => chain().toggleBox().run()}><IconBox /></T>
       <T on={s.code} label="Code" onClick={() => chain().toggleCodeBlock().run()}><IconCode /></T>
       <T label="Divider" onClick={() => chain().setHorizontalRule().run()}><IconDivider /></T>
       {onPicture && <T label="Picture in the text" onClick={() => pick.current?.click()}><IconImage /></T>}

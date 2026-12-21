@@ -65,6 +65,10 @@ const NOTE_IMAGE = /^\s*!\[([^\]]*)\]\(attachment:([\w-]+)(?:\s+"([^"]*)")?\)\s*
 // A note included from another: ![Title](note:ID), on a line of its own. "title=0" hides the title
 const NOTE_EMBED = /^\s*!\[([^\]]*)\]\(note:([\w-]+)(?:\s+"([^"]*)")?\)\s*$/
 
+// A box around blocks: ":::box" on a line, the blocks, then ":::" on a line
+const BOX_OPEN = /^\s*:::\s*box\s*$/
+const BOX_CLOSE = /^\s*:::\s*$/
+
 const width = (s: string) => s.replace(/\t/g, "  ").length
 const para = (t: string): RichNode => ({ type: "paragraph", ...(t ? { content: inline(t) } : {}) } as RichNode)
 
@@ -122,10 +126,25 @@ function level(items: Item[], pos: { i: number }, base: number): RichNode[] {
 function blocks(lines: string[]): RichNode[] {
   const out: RichNode[] = []
   let i = 0
-  const startsBlock = (l: string) => !l.trim() || NOTE_IMAGE.test(l) || NOTE_EMBED.test(l) || FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || LIST.test(l)
+  const startsBlock = (l: string) => !l.trim() || NOTE_IMAGE.test(l) || NOTE_EMBED.test(l) || BOX_OPEN.test(l) || BOX_CLOSE.test(l) || FENCE.test(l) || HEADING.test(l) || RULE.test(l) || QUOTE.test(l) || LIST.test(l)
   while (i < lines.length) {
     const line = lines[i]
     if (!line.trim()) { i++; continue }
+
+    if (BOX_OPEN.test(line)) {
+      const inner: string[] = []
+      let depth = 1
+      i++
+      while (i < lines.length) {
+        if (BOX_OPEN.test(lines[i])) depth++
+        else if (BOX_CLOSE.test(lines[i]) && --depth === 0) break
+        inner.push(lines[i++])
+      }
+      i++
+      const content = blocks(inner)
+      out.push({ type: "box", content: content.length ? content : [{ type: "paragraph" }] })
+      continue
+    }
 
     if (FENCE.test(line)) {
       const fence = FENCE.exec(line)![1]
@@ -183,7 +202,7 @@ export function markdownToRich(md: string): RichNode {
 /** Whether pasted text is probably Markdown rather than plain prose */
 export function looksLikeMarkdown(t: string): boolean {
   const lines = t.replace(/\r\n?/g, "\n").split("\n")
-  if (lines.some((l) => HEADING.test(l) || FENCE.test(l) || (LIST.test(l) && !RULE.test(l)) || QUOTE.test(l) || /^\s{0,3}(---+|\*\*\*+|___+)\s*$/.test(l))) return true
+  if (lines.some((l) => BOX_OPEN.test(l) || HEADING.test(l) || FENCE.test(l) || (LIST.test(l) && !RULE.test(l)) || QUOTE.test(l) || /^\s{0,3}(---+|\*\*\*+|___+)\s*$/.test(l))) return true
   const inlineHits = [/\*\*[^*\n]+\*\*/g, /(?<![A-Za-z0-9])__[^_\n]+__/g, /\[[^\]\n]+\]\(https?:[^)\s]+\)/g, /`[^`\n]+`/g, /~~[^~\n]+~~/g].reduce((n, re) => n + (t.match(re)?.length ?? 0), 0)
   return inlineHits >= 2 || (inlineHits >= 1 && t.trim().includes("\n"))
 }

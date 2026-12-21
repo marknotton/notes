@@ -53,6 +53,12 @@ export function richToMarkdown(node: RichNode | null | undefined): string {
       }); break
       case "paragraph": lines.push(prefix + inline(n.content)); break
       case "heading": lines.push(`${"#".repeat(Number(n.attrs?.level ?? 1))} ${inline(n.content)}`); break
+      case "box": {
+        lines.push(`${prefix}:::box`)
+        n.content?.forEach((c, i) => { if (i) lines.push(prefix.trimEnd()); block(c, prefix) })
+        lines.push(`${prefix}:::`)
+        break
+      }
       case "blockquote": n.content?.forEach((c) => block(c, prefix + "> ")); break
       case "codeBlock": lines.push("```", inline(n.content), "```"); break
       case "horizontalRule": lines.push("---"); break

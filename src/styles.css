@@ -544,9 +544,15 @@ html:has(.page) body { overflow: auto; }
 .rich h1 { font-size: 1.45em; font-weight: 750; letter-spacing: -0.015em; line-height: 1.25; }
 .rich h2 { font-size: 1.2em; font-weight: 700; line-height: 1.3; }
 .rich h3 { font-size: 1.05em; font-weight: 700; }
-/* A subheading always opens with the room of a line break, unless it's first, or a blank line or divider already sits above it */
-.rich > h2:not(:first-child) { margin-top: 1.6em; }
-.rich > hr + h2, .rich > p:has(> br:only-child) + h2 { margin-top: .45em; }
+/* A subheading opens with a thin rule across the full width, unless it's first or a divider already sits above it */
+:is(.rich, .rich-box) > h2:not(:first-child) { margin-top: 1.3em; padding-top: .55em; border-top: 1px solid var(--border-strong); }
+:is(.rich, .rich-box) > hr + h2 { margin-top: .45em; padding-top: 0; border-top: 0; }
+:is(.rich, .rich-box) > p:has(> br:only-child) + h2 { margin-top: .45em; }
+/* A box around content: see-through white, so the note's colour shows through a little */
+.rich-box { background: rgba(255, 255, 255, .55); border: 1px solid rgba(0, 0, 0, .08); border-radius: 14px; padding: 12px 14px; }
+.rich-box > * + * { margin-top: .45em; }
+:root[data-theme="dark"] .rich-box { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .14); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .rich-box { background: rgba(255, 255, 255, .07); border-color: rgba(255, 255, 255, .14); } }
 .rich ul, .rich ol { padding-left: 1.4em; margin: 0; }
 .rich li > p { margin: 0; }
 .rich blockquote { margin: 0; padding-left: 12px; border-left: 3px solid var(--accent-border); color: var(--text-2); }
@@ -1103,3 +1109,4 @@ html.theming *, html.theming *::before, html.theming *::after {
   html.theming .label-backdrop__layer.is-current { animation: none; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+.rich > .rich-box + *, .rich > * + .rich-box { margin-top: .8em; }
