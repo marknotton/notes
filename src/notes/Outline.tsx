@@ -14,9 +14,13 @@ export function Outline({ body, store, hostId }: { body: RichNode | null, store:
   const [active, setActive] = useState(0)
   const nav = useRef<HTMLElement>(null)
 
-  const targets = () => [...document.querySelectorAll<HTMLElement>(".editor__body .ProseMirror > h1, .editor__body .ProseMirror > h2, .editor__body .ProseMirror > .embed-wrap")]
-    // The same ones the list has: headings with words in them, and includes that can be shown
-    .filter((el) => (el.matches(".embed-wrap") ? !el.querySelector(".embed--missing") : !!el.textContent?.trim()))
+  // The top-level blocks the list has an entry for, in document order: headings with words in them, and includes that can be shown.
+  // (An include's block sits inside a wrapper the editor adds, so it's found by what's in it, not by being a direct child.)
+  const targets = () => [...(document.querySelector(".editor__body .ProseMirror")?.children ?? [])].filter((el): el is HTMLElement => {
+    if (el.matches("h1, h2")) return !!el.textContent?.trim()
+    const box = el.matches(".embed-wrap") ? el : el.querySelector(".embed-wrap")
+    return !!box && !box.querySelector(".embed--missing") && !box.matches(".embed--missing")
+  })
 
   useEffect(() => {
     const scroller = document.querySelector<HTMLElement>(".editor__body")

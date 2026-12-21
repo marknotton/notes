@@ -52,11 +52,11 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing }: { noteId:
   const pics = featuredPictures(n)
   const hasBody = !!n.body?.content?.some((c) => c.type !== "paragraph" || c.content?.length)
   return (
-    <section className="embed" aria-label={n.title || "Included note"}>
-      {showTitle && n.title.trim() && <h3 className="embed__title">{n.title}</h3>}
+    <section className="embed" aria-label={n.title || "Included note"} onDoubleClick={open ? (e) => { if (!(e.target as HTMLElement).closest("a, button")) { e.stopPropagation(); open(n.id) } } : undefined}>
       {open && <button type="button" className="embed__open" contentEditable={false} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); open(n.id) }} title="Open this note to edit it"><IconExternal width={12} height={12} /> <span>Open note</span></button>}
       <EmbedTrail.Provider value={[...trail, n.id]}>
         {pics.map((a) => <div key={a.id} className="noteimg-wrap noteimg-wrap--preview noteimg-wrap--center"><InlinePicture att={a} width={100} align="center" /></div>)}
+        {showTitle && n.title.trim() && <h3 className="embed__title">{n.title}</h3>}
         {hasBody && <RichPreview doc={n.body} maxBlocks={Infinity} pictures={n.attachments} />}
         {items.length > 0 && (
           <div className="rich rich--preview">

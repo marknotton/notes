@@ -3,7 +3,7 @@ import { contentDiffers, same } from "../../shared/merge"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { repairRawMarkdown } from "../../shared/markdown"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
-import { IconArchive, IconCard, IconBell, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear } from "../icons"
+import { IconArchive, IconCard, IconBell, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconInclude } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { useMediaQuery } from "../hooks/useMediaQuery"
@@ -188,8 +188,9 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         if (choice === "save" && !await save()) return
       }
     }
-    onClose()
-    then?.()
+    // A jump to another note closes this one itself (the board decides what comes next)
+    if (then) then()
+    else onClose()
   }, [dirty, autosave, save, dialogs, onClose])
 
   // The browser's Back (or a swipe back on a phone) closes the note instead of leaving the app
@@ -228,6 +229,13 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
     const next = { ...body, content: [...content, ...picked.map((p) => embedNode(p.id, p.title))] }
     set({ body: next, bodyText: richToText(next) })
   }, [pickNotes, set])
+  /** The footer shortcut: puts the chosen notes where the caret is in the text */
+  const includeAtCaret = async () => {
+    const ed = editorHooks.editor
+    if (!ed) return void includeAtEnd()
+    const picked = await pickNotes()
+    if (picked.length) ed.chain().focus().insertContent(picked.map((p) => embedNode(p.id, p.title))).run()
+  }
   useEffect(() => { if (pickOnOpen) void includeAtEnd() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Locking (by hand, idle or in the background) saves an open sensitive note and closes it
@@ -448,6 +456,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             <button className="btn btn--icon" aria-label="Colour and background" title="Colour and background" onClick={(e) => colourPop.open(e.currentTarget)}><IconPalette /></button>
             <button className="btn btn--icon" aria-label="Labels" title="Labels" onClick={(e) => labelPop.open(e.currentTarget)}><IconLabel /></button>
             {onShare && <button className="btn btn--icon" aria-label="Share and groups" title="Share and groups" onClick={() => onShare(draft)}><IconUsers /></button>}
+            {draft.type === "text" && <button className="btn btn--icon" aria-label="Include another note" title="Include another note" onClick={() => void includeAtCaret()}><IconInclude /></button>}
             {draft.sensitivity !== "locked" && !draft.card && <button className="btn btn--icon" aria-label="Add bank card details" title="Add bank card details" onClick={addCard}><IconCard /></button>}
             {editorHooks.addLink && <button className="btn btn--icon" aria-label="Add a link preview" title="Add a link preview" onClick={() => editorHooks.addLink?.(draft, set, dialogs)}><IconLink /></button>}
             <button className="btn btn--icon" aria-label={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} title={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} onClick={draft.type === "checklist" ? toText : toChecklist}>{draft.type === "checklist" ? <IconText /> : <IconList />}</button>

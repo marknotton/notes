@@ -987,3 +987,8 @@ button.wcard__cvv:hover { filter: brightness(.95); }
 .embedpick__hint { padding: 0 2px 4px; }
 .outline__link--note { font-weight: 550; }
 .nset__input { width: 100%; min-width: 180px; }
+.embed { padding: 0; }
+.embed .noteimg-wrap { margin: 0 0 .7em; }
+.embed__title { padding-right: 0; }
+.embed__title:first-child { padding-right: 84px; }
+.embed__open { background: color-mix(in srgb, var(--surface) 78%, transparent); }

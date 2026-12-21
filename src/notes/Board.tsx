@@ -124,13 +124,27 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     if (n && !n.deletedAt) void openNote(n)
     else toast("That note isn't available any more", { kind: "error" })
   }, [store, openNote])
-  const openFromEditor = useCallback((id: string) => {
-    // The open note takes its history entry off with history.back(): wait for that to land before opening the next
+  /** Runs once the open note's history entry has gone (it takes it off with history.back()), so the next note can add its own */
+  const afterEditorCloses = useCallback((fn: () => void) => {
     let done = false
-    const go = () => { if (!done) { done = true; openById(id) } }
+    const go = () => { if (!done) { done = true; fn() } }
     window.addEventListener("popstate", () => setTimeout(go), { once: true })
     setTimeout(go, 350)
-  }, [openById])
+  }, [])
+  // Notes opened from a master note, so closing one returns to the master and its edits show at once
+  const editingRef = useRef(editing); editingRef.current = editing
+  const returnTo = useRef<string[]>([])
+  const openFromEditor = useCallback((id: string) => {
+    const from = editingRef.current?.note.id
+    if (from && from !== id) returnTo.current.push(from)
+    setEditing(null)
+    afterEditorCloses(() => openById(id))
+  }, [openById, afterEditorCloses])
+  const closeEditor = useCallback(() => {
+    setEditing(null)
+    const back = returnTo.current.pop()
+    if (back) afterEditorCloses(() => openById(back))
+  }, [afterEditorCloses, openById])
 
   const startNew = useCallback((type: Note["type"] | "master") => {
     const master = type === "master"
@@ -284,7 +298,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
 
       {editing && (
         <NoteEditor key={editing.note.id} store={store} note={editing.note} isNew={editing.isNew} autosave={settings.autosave} labels={labels}
-          dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={() => setEditing(null)} onDirty={onDirty} groupNames={groupNames}
+          dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={closeEditor} onDirty={onDirty} groupNames={groupNames}
           onShare={hooks.onShare} onOpenNote={openFromEditor} pickOnOpen={editing.pick} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
       )}
 
