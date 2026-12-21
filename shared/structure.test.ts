@@ -15,6 +15,10 @@ describe("outline entries", () => {
     expect(headingsOf(body, get).map((h) => [h.text, h.noteId])).toEqual([["Intro", undefined], ["Under the bonnet", "a"], ["Sub", undefined], ["Tyres", "b"]])
   })
 
+  it("gives included notes the same level as a subheading, so they line up in the sidebar", () => {
+    expect(headingsOf(body, get).map((h) => h.level)).toEqual([1, 2, 2, 2])
+  })
+
   it("leaves included notes out when there's no way to look them up, and skips ones that can't be shown", () => {
     expect(headingsOf(body).map((h) => h.text)).toEqual(["Intro", "Sub"])
     expect(headingsOf(body, get).some((h) => h.noteId === "s" || h.noteId === "gone")).toBe(false)

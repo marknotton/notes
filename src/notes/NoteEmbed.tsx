@@ -34,7 +34,7 @@ const noSubscribe = () => () => {}
 const empty: Note[] = []
 const noSnapshot = () => empty
 
-export function IncludedNote({ noteId, snapshot, showTitle, editing }: { noteId: string, snapshot?: string, showTitle: boolean, editing?: boolean }) {
+export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle }: { noteId: string, snapshot?: string, showTitle: boolean, editing?: boolean, onShowTitle?: () => void }) {
   const store = useStoreNotes()
   const trail = useContext(EmbedTrail)
   const open = useContext(EmbedOpen)
@@ -53,6 +53,8 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing }: { noteId:
   const items = liveItems(n.items).filter((i) => i.text.trim())
   const pics = featuredPictures(n)
   const style = viewStyle(n, "injected", defaults)
+  // Its title, or failing that the name it goes by in the outline, so a note with a sidebar heading but no title still has one
+  const title = n.title.trim() || n.outlineTitle?.trim() || ""
   const hasBody = !!n.body?.content?.some((c) => c.type !== "paragraph" || c.content?.length)
   return (
     <section className="embed" aria-label={n.title || "Included note"} onDoubleClick={open ? (e) => { if (!(e.target as HTMLElement).closest("a, button")) { e.stopPropagation(); open(n.id) } } : undefined}>
@@ -63,7 +65,8 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing }: { noteId:
             {pics.map((a) => <Picture key={a.id} att={a} view="injected" shape={style.shape} fit={style.fit} maxHeight={defaults.maxHeight} />)}
           </div>
         )}
-        {showTitle && n.title.trim() && <h3 className="embed__title">{n.title}</h3>}
+        {showTitle && title && <h3 className="embed__title">{title}</h3>}
+        {!showTitle && title && onShowTitle && <p className="embed__titlehint text-3" contentEditable={false}>Title hidden. <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onShowTitle}>Show “{title}”</button></p>}
         {hasBody && <RichPreview doc={n.body} maxBlocks={Infinity} pictures={n.attachments} />}
         {items.length > 0 && (
           <div className="rich rich--preview">
@@ -119,7 +122,7 @@ function NoteEmbedView({ node, selected, updateAttributes, deleteNode, editor, g
 
   return (
     <NodeViewWrapper className={`embed-wrap${selected ? " is-selected" : ""}`} data-drag-handle>
-      <IncludedNote noteId={ref.noteId} snapshot={ref.title} showTitle={ref.showTitle} editing />
+      <IncludedNote noteId={ref.noteId} snapshot={ref.title} showTitle={ref.showTitle} editing onShowTitle={() => updateAttributes({ showTitle: true })} />
       {selected && (
         <div className="embed-bar" contentEditable={false} onMouseDown={(e) => e.preventDefault()}>
           <button type="button" aria-label="Move up" title="Move up" onClick={() => move(-1)}><IconArrowUp /></button>
@@ -173,7 +176,7 @@ export function NotePicker({ store, hostId, already, onDone }: { store: NoteStor
             <label key={n.id} className={`embedpick__row${here ? " is-here" : ""}`}>
               <input type="checkbox" className="checkbox" disabled={here} checked={at >= 0} onChange={() => toggle(n.id)} />
               <span className="embedpick__text">
-                <strong>{n.title || "Untitled note"}</strong>
+                <strong>{n.title || n.outlineTitle?.trim() || "Untitled note"}</strong>
                 <span className="text-3">{snippet(n) || (featuredPictures(n).length ? "Picture" : "Empty")}</span>
               </span>
               {here ? <span className="pill">Already here</span> : at >= 0 && <span className="pill pill--accent">{at + 1}</span>}

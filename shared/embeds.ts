@@ -103,7 +103,8 @@ export function expandEmbeds(doc: RichNode | null | undefined, hostId: string, g
     if (r.kind !== "ok") return [{ type: "paragraph", content: [{ type: "text", text: `(${ref.title || "Included note"}: ${PLACEHOLDER[r.kind]})` }] }]
     const inner = r.note
     const out: RichNode[] = []
-    if (ref.showTitle && inner.title.trim()) out.push({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: inner.title.trim() }] })
+    const title = inner.title.trim() || inner.outlineTitle?.trim() || ""
+    if (ref.showTitle && title) out.push({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: title }] })
     if (inner.type === "checklist") {
       const items = liveItems(inner.items).filter((i) => i.text.trim())
       if (items.length) out.push({ type: "taskList", content: items.map((i) => ({ type: "taskItem", attrs: { checked: i.done }, content: [{ type: "paragraph", content: [{ type: "text", text: i.text }] }] })) })

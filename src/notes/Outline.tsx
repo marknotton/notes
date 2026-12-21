@@ -59,7 +59,7 @@ export function Outline({ body, store, hostId }: { body: RichNode | null, store:
       {headings.length === 0
         ? <span className="outline__empty text-3">Add a heading (H1 or H2), or include a note, and it shows up here.</span>
         : headings.map((h, i) => (
-          <button key={i} type="button" className={`outline__link outline__link--h${h.level}${h.noteId ? " outline__link--note" : ""}${i === active ? " is-active" : ""}`} onClick={() => go(i)}>{h.text}</button>
+          <button key={i} type="button" className={`outline__link outline__link--h${h.level}${i === active ? " is-active" : ""}`} onClick={() => go(i)}>{h.text}</button>
         ))}
     </nav>
   )

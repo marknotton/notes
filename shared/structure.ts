@@ -29,7 +29,7 @@ export function outlineName(n: Note | undefined, snapshot = ""): string {
 /**
  * The top-level and second-level headings, in order, for the outline. With a
  * way to look notes up, each note included at the top level gets an entry too,
- * in its place among the headings (unreadable ones are left out).
+ * in its place among the headings, at the same level as a subheading (unreadable ones are left out).
  */
 export function headingsOf(doc: RichNode | null | undefined, get?: (id: string) => Note | undefined, hostId?: string): Heading[] {
   const out: Heading[] = []
@@ -37,7 +37,7 @@ export function headingsOf(doc: RichNode | null | undefined, get?: (id: string) 
     if (n.type === EMBED_NODE) {
       if (!get) continue
       const ref = embedRef(n), src = get(ref.noteId)
-      if (ref.noteId !== hostId && !whyNotIncludable(src)) out.push({ level: 1, text: outlineName(src, ref.title), noteId: ref.noteId })
+      if (ref.noteId !== hostId && !whyNotIncludable(src)) out.push({ level: 2, text: outlineName(src, ref.title), noteId: ref.noteId })
       continue
     }
     if (n.type !== "heading") continue
