@@ -188,6 +188,15 @@ describe("users and tokens", () => {
     await assertFails(deleteDoc(ref))
   })
 
+  it("label styles and their background pictures are yours alone, and can be changed and removed", async () => {
+    await assertSucceeds(setDoc(doc(as(MARK), "users/mark/private/labelStyles"), { json: "{}", updatedAt: 1 }))
+    await assertSucceeds(setDoc(doc(as(MARK), "users/mark/private/labelStyles"), { json: "{\"Work\":{\"at\":2}}", updatedAt: 2 }))
+    await assertSucceeds(setDoc(doc(as(MARK), "users/mark/private/labelimg-abc"), { data: "data:image/webp;base64,AAAA" }))
+    await assertSucceeds(deleteDoc(doc(as(MARK), "users/mark/private/labelimg-abc")))
+    await assertFails(getDoc(doc(as(LIZZIE), "users/mark/private/labelStyles")))
+    await assertFails(setDoc(doc(as(LIZZIE), "users/mark/private/labelStyles"), { json: "{}" }))
+  })
+
   it("API tokens can't be written by clients", async () => {
     await assertFails(setDoc(doc(as(MARK), "apiTokens/t1"), { uid: MARK }))
   })
