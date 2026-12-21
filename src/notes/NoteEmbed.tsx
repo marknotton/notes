@@ -5,7 +5,7 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import { PLACEHOLDER, embedNode, embedRef, includedIds, reaches, resolveEmbed, whyNotIncludable } from "../../shared/embeds"
 import { featuredPictures, liveItems, type Note } from "../../shared/model"
 import { searchScore, searchTerms } from "../../shared/text"
-import { IconAlert, IconArrowDown, IconArrowUp, IconExternal, IconInclude, IconTrash } from "../icons"
+import { IconAlert, IconArrowDown, IconArrowUp, IconExternal, IconGrip, IconInclude, IconTrash } from "../icons"
 import { AttachmentStore } from "../lib/attachments"
 import { Modal } from "../components/Dialogs"
 import type { NoteStore } from "../lib/store/noteStore"
@@ -34,7 +34,7 @@ const noSubscribe = () => () => {}
 const empty: Note[] = []
 const noSnapshot = () => empty
 
-export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle }: { noteId: string, snapshot?: string, showTitle: boolean, editing?: boolean, onShowTitle?: () => void }) {
+export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle, onSelect }: { noteId: string, snapshot?: string, showTitle: boolean, editing?: boolean, onShowTitle?: () => void, onSelect?: () => void }) {
   const store = useStoreNotes()
   const trail = useContext(EmbedTrail)
   const open = useContext(EmbedOpen)
@@ -57,7 +57,10 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle
   const title = n.title.trim() || n.outlineTitle?.trim() || ""
   const hasBody = !!n.body?.content?.some((c) => c.type !== "paragraph" || c.content?.length)
   return (
-    <section className="embed" aria-label={n.title || "Included note"} onDoubleClick={open ? (e) => { if (!(e.target as HTMLElement).closest("a, button")) { e.stopPropagation(); open(n.id) } } : undefined}>
+    <section className="embed" aria-label={n.title || "Included note"} onMouseDown={onSelect ? (e) => { if (e.target === e.currentTarget || (e.target as HTMLElement).closest(".pics")) onSelect() } : undefined}
+      // Double-clicking a word selects it. Double-clicking the title, a picture or empty space opens the note
+      onDoubleClick={open ? (e) => { const t = e.target as HTMLElement; if (t === e.currentTarget || t.closest(".embed__title, .pics, .embed__empty")) { e.stopPropagation(); open(n.id) } } : undefined}>
+      {onSelect && <button type="button" className="embed__grip" contentEditable={false} aria-label="Select this note to move or remove it" title="Select to move or remove" onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); onSelect() }}><IconGrip /></button>}
       {open && <button type="button" className="embed__open" contentEditable={false} onMouseDown={(e) => e.preventDefault()} onClick={(e) => { e.stopPropagation(); open(n.id) }} title="Open this note to edit it"><IconExternal width={12} height={12} /> <span>Open note</span></button>}
       <EmbedTrail.Provider value={[...trail, n.id]}>
         {pics.length > 0 && !n.pictureHiddenInjected && (
@@ -87,7 +90,8 @@ export const NoteEmbed = Node.create({
   name: "noteEmbed",
   group: "block",
   atom: true,
-  draggable: true,
+  // Not draggable: dragging would take over text selection. Use the move buttons instead
+  draggable: false,
   selectable: true,
   addAttributes() {
     return { noteId: { default: "" }, title: { default: "" }, hideTitle: { default: false } }
@@ -98,7 +102,19 @@ export const NoteEmbed = Node.create({
   renderHTML({ node }) {
     return ["div", { "data-note-embed": node.attrs.noteId, "data-title": node.attrs.title, "data-hide-title": String(node.attrs.hideTitle) }]
   },
-  addNodeView() { return ReactNodeViewRenderer(NoteEmbedView) }
+  addNodeView() {
+    const make = ReactNodeViewRenderer(NoteEmbedView, {
+      // The block looks after its own clicks, so text inside can be selected, copied and clicked like any other text
+      stopEvent: () => true
+    })
+    return (props) => {
+      const view = make(props)
+      // Selecting text inside the block mustn't make the editor re-read (and lose) the selection
+      const ignore = view.ignoreMutation?.bind(view)
+      view.ignoreMutation = (m) => (m.type === "selection" ? true : ignore ? ignore(m) : true)
+      return view
+    }
+  }
 })
 
 function NoteEmbedView({ node, selected, updateAttributes, deleteNode, editor, getPos }: NodeViewProps) {
@@ -121,8 +137,8 @@ function NoteEmbedView({ node, selected, updateAttributes, deleteNode, editor, g
   }
 
   return (
-    <NodeViewWrapper className={`embed-wrap${selected ? " is-selected" : ""}`} data-drag-handle>
-      <IncludedNote noteId={ref.noteId} snapshot={ref.title} showTitle={ref.showTitle} editing onShowTitle={() => updateAttributes({ hideTitle: false })} />
+    <NodeViewWrapper className={`embed-wrap${selected ? " is-selected" : ""}`}>
+      <IncludedNote noteId={ref.noteId} snapshot={ref.title} showTitle={ref.showTitle} editing onShowTitle={() => updateAttributes({ hideTitle: false })} onSelect={() => { const pos = getPos(); if (typeof pos === "number") editor.chain().focus().setNodeSelection(pos).run() }} />
       {selected && (
         <div className="embed-bar" contentEditable={false} onMouseDown={(e) => e.preventDefault()}>
           <button type="button" aria-label="Move up" title="Move up" onClick={() => move(-1)}><IconArrowUp /></button>

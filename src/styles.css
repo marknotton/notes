@@ -1018,3 +1018,9 @@ button.wcard__cvv:hover { filter: brightness(.95); }
 .framer__panel .folder { --folder-sheet: color-mix(in srgb, #fff 6%, #14121f); }
 .embed__titlehint { margin: 0 0 .4em; font-size: var(--fs-sm); }
 .embed__titlehint button { border: 0; background: none; padding: 0; font: inherit; color: var(--accent-ink); cursor: pointer; text-decoration: underline; }
+.embed { user-select: text; -webkit-user-select: text; cursor: auto; }
+.embed .rich--preview a { cursor: pointer; }
+.embed__grip { position: absolute; top: 0; right: 98px; display: inline-flex; align-items: center; border: 0; background: color-mix(in srgb, var(--surface) 78%, transparent); color: var(--text-3); padding: 3px 5px; border-radius: 999px; cursor: pointer; opacity: .55; transition: opacity .12s; }
+.embed:hover .embed__grip, .embed__grip:hover, .embed__grip:focus-visible { opacity: 1; color: var(--accent-ink); }
+@media (hover: none) { .embed__grip { opacity: 1; } }
+.embed__title:first-child { padding-right: 130px; }

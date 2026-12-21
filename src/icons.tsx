@@ -103,3 +103,4 @@ export const IconInclude = (p: P) => <Icon {...p}><path d="M5.5 4.5V3.25a.75.75 
 export const IconArrowUp = (p: P) => <Icon {...p}><path d="M8 13V3M4 7l4-4 4 4" /></Icon>
 export const IconArrowDown = (p: P) => <Icon {...p}><path d="M8 3v10M4 9l4 4 4-4" /></Icon>
 export const IconH3 = (p: P) => <Icon {...p}><path d="M2.5 3v10M8 3v10M2.5 8H8M10.5 5.5h2.25l-1.5 2.25a1.75 1.75 0 1 1-1.25 3" /></Icon>
+export const IconGrip = (p: P) => <Icon {...p}><circle cx="6" cy="4" r=".8" fill="currentColor" /><circle cx="10" cy="4" r=".8" fill="currentColor" /><circle cx="6" cy="8" r=".8" fill="currentColor" /><circle cx="10" cy="8" r=".8" fill="currentColor" /><circle cx="6" cy="12" r=".8" fill="currentColor" /><circle cx="10" cy="12" r=".8" fill="currentColor" /></Icon>
