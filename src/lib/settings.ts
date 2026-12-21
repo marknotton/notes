@@ -24,6 +24,8 @@ export interface AppSettings {
   /** Text size multiplier */
   fontScale: number
   showCardMeta: boolean
+  /** Fade between looks when you move between labels and pages. Off switches instantly */
+  pageTransitions: boolean
   /** Pictures fill their space (cover, cropped) or show whole (contain) */
   pictureFit: "cover" | "contain"
   /** What cards crop pictures to. "match" follows each picture's own shape, so the width is the card's and the height is automatic */
@@ -51,6 +53,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   radius: 14,
   fontScale: 1,
   showCardMeta: true,
+  pageTransitions: true,
   pictureFit: "cover",
   pictureShape: "4:3",
   pictureMaxHeight: 420,
@@ -83,6 +86,7 @@ export function sanitiseSettings(raw: unknown): AppSettings {
     radius: num(r.radius, 0, 28, d.radius),
     fontScale: num(r.fontScale, 0.85, 1.3, d.fontScale),
     showCardMeta: bool(r.showCardMeta, d.showCardMeta),
+    pageTransitions: bool(r.pageTransitions, d.pageTransitions),
     pictureFit: pick(r.pictureFit, ["cover", "contain"] as const, d.pictureFit),
     // Older settings had "natural" height, which is what "match" is now
     // Files from before version 2 saved the old 16:9 default as if it were a choice, so it isn't kept

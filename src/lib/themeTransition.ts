@@ -14,8 +14,8 @@ export const prefersReducedMotion = () => typeof matchMedia === "function" && ma
 let timer: ReturnType<typeof setTimeout> | undefined
 
 /** Runs a state change that alters the page's look, fading from the old look to the new */
-export function themed(change: () => void) {
-  if (prefersReducedMotion()) { change(); return }
+export function themed(change: () => void, enabled = true) {
+  if (!enabled || prefersReducedMotion()) { change(); return }
   const doc = document as Doc
   if (doc.startViewTransition) { doc.startViewTransition(() => flushSync(change)); return }
   const root = document.documentElement

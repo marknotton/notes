@@ -171,9 +171,9 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const changeView = useCallback((v: View) => {
     const look = (x: View) => (x.kind === "label" ? JSON.stringify({ ...styles[x.label], at: 0 }) : "")
     const change = () => { setView(v); setSelected(new Set()) }
-    if (look(v) !== look(view)) themed(change)
+    if (look(v) !== look(view)) themed(change, settings.pageTransitions)
     else change()
-  }, [styles, view])
+  }, [styles, view, settings.pageTransitions])
 
   const withUndo = (text: string, undo: () => void) => toast(text, { action: { label: "Undo", run: undo } })
 

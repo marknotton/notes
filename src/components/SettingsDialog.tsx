@@ -119,6 +119,13 @@ function Look({ s, update }: { s: AppSettings, update: Props["update"] }) {
       </section>
 
       <section className="settings__section">
+        <span className="panel__label">Motion</span>
+        <Row label="Fade between pages" hint="When you move between labels, the look fades from one to the next. Off switches instantly. Your device's reduced motion setting is always respected">
+          <Toggle label="Fade between pages" checked={s.pageTransitions} onChange={(v) => update({ pageTransitions: v })} />
+        </Row>
+      </section>
+
+      <section className="settings__section">
         <span className="panel__label">Background</span>
         <div className="swatches">
           <button className="swatch swatch--preset" aria-pressed={!s.wallpaper} onClick={() => update({ wallpaper: null })}><i style={{ background: "var(--bg)" }} /> None</button>
