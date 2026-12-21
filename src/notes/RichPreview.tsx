@@ -43,6 +43,7 @@ function inline(nodes: RichNode[] | undefined): ReactNode {
       else if (m.type === "underline") el = <u>{el}</u>
       else if (m.type === "strike") el = <s>{el}</s>
       else if (m.type === "code") el = <code>{el}</code>
+      else if (m.type === "textSize") el = <span className={`ts ts--${String(m.attrs?.size ?? "large")}`}>{el}</span>
       else if (m.type === "link") el = <span className="rich__link">{el}</span>
     }
     return <span key={i}>{el}</span>

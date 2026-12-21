@@ -12,6 +12,8 @@ import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, Ico
 import { openExternal } from "../lib/platform"
 import { extraExtensions } from "./editorExtensions"
 import { NoteImage } from "./NoteImage"
+import { TEXT_SIZES, TextSize } from "./TextSize"
+import { Popover, usePopover } from "../components/Popover"
 
 // ── Rich text editor ──────────────────────────────────────────────────────────
 // Tiptap (ProseMirror) for editing, with our own toolbar. The same editor runs
@@ -59,6 +61,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
       }),
       TaskList,
       NoteImage,
+      TextSize,
       DashLine,
       TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder }),
@@ -148,13 +151,14 @@ function MarkdownBox({ value, onChange }: { value: RichNode | null, onChange: (d
 
 function Toolbar({ editor, promptForLink, onMarkdown, onPicture }: { editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void, onPicture?: (files: File[]) => void }) {
   const pick = useRef<HTMLInputElement>(null)
+  const sizePop = usePopover()
   const s = useEditorState({
     editor,
     selector: ({ editor: e }) => ({
       bold: e.isActive("bold"), italic: e.isActive("italic"), underline: e.isActive("underline"), strike: e.isActive("strike"),
       h1: e.isActive("heading", { level: 1 }), h2: e.isActive("heading", { level: 2 }),
       bullet: e.isActive("bulletList"), ordered: e.isActive("orderedList"), task: e.isActive("taskList"), quote: e.isActive("blockquote"), code: e.isActive("codeBlock"),
-      link: e.isActive("link"), canUndo: e.can().undo(), canRedo: e.can().redo()
+      link: e.isActive("link"), size: (e.getAttributes("textSize").size as string | undefined) ?? "normal", canUndo: e.can().undo(), canRedo: e.can().redo()
     })
   })
   const chain = () => editor.chain().focus()
@@ -172,6 +176,15 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture }: { editor: Edi
       <T on={s.h1} label="Heading" onClick={() => chain().toggleHeading({ level: 1 }).run()}><IconH1 /></T>
       <T on={s.h2} label="Subheading" onClick={() => chain().toggleHeading({ level: 2 }).run()}><IconH2 /></T>
       <span className="rich-toolbar__sep" />
+      <button type="button" className={`btn btn--icon btn--sm${s.size !== "normal" ? " is-active" : ""}`} aria-label="Text size" title="Text size" onClick={(e) => sizePop.open(e.currentTarget)}><span className="rich-toolbar__aa">Aa</span></button>
+      {sizePop.anchor && (
+        <Popover anchor={sizePop.anchor} onClose={sizePop.close}>
+          {TEXT_SIZES.map((t) => (
+            <button key={t.id} type="button" className={`menu__item ts-menu ts-menu--${t.id}${s.size === t.id ? " is-active" : ""}`} onMouseDown={(e) => e.preventDefault()}
+              onClick={() => { sizePop.close(); if (t.id === "normal") chain().unsetMark("textSize").run(); else chain().setMark("textSize", { size: t.id }).run() }}>{t.label}</button>
+          ))}
+        </Popover>
+      )}
       <T on={s.bold} label="Bold (⌘B)" onClick={() => chain().toggleBold().run()}><IconBold /></T>
       <T on={s.italic} label="Italic (⌘I)" onClick={() => chain().toggleItalic().run()}><IconItalic /></T>
       <T on={s.underline} label="Underline (⌘U)" onClick={() => chain().toggleUnderline().run()}><IconUnderline /></T>

@@ -25,7 +25,7 @@ export const IconMore = (p: P) => <Icon {...p}><circle cx="3.5" cy="8" r=".75" f
 export const IconChevronDown = (p: P) => <Icon {...p}><path d="m4 6 4 4 4-4" /></Icon>
 export const IconChevronRight = (p: P) => <Icon {...p}><path d="m6 4 4 4-4 4" /></Icon>
 export const IconBack = (p: P) => <Icon {...p}><path d="M10 3 5 8l5 5" /></Icon>
-export const IconGear = (p: P) => <Icon {...p}><circle cx="8" cy="8" r="2" /><path d="M8 1.75v1.5M8 12.75v1.5M1.75 8h1.5M12.75 8h1.5M3.6 3.6l1.05 1.05M11.35 11.35l1.05 1.05M3.6 12.4l1.05-1.05M11.35 4.65l1.05-1.05" /></Icon>
+export const IconGear = (p: P) => <Icon {...p}><circle cx="8" cy="8" r="2.25" /><path d="M6.9 1.75h2.2l.35 1.6c.37.12.72.27 1.04.47l1.4-.88 1.55 1.55-.88 1.4c.2.32.35.67.47 1.04l1.6.35v2.2l-1.6.35c-.12.37-.27.72-.47 1.04l.88 1.4-1.55 1.55-1.4-.88c-.32.2-.67.35-1.04.47l-.35 1.6H6.9l-.35-1.6a4.6 4.6 0 0 1-1.04-.47l-1.4.88-1.55-1.55.88-1.4a4.6 4.6 0 0 1-.47-1.04l-1.6-.35V6.9l1.6-.35c.12-.37.27-.72.47-1.04l-.88-1.4 1.55-1.55 1.4.88c.32-.2.67-.35 1.04-.47l.35-1.6Z" /></Icon>
 export const IconRefresh = (p: P) => <Icon {...p}><path d="M13.25 8a5.25 5.25 0 1 1-1.54-3.71M13.25 2.5v3h-3" /></Icon>
 export const IconSave = (p: P) => <Icon {...p}><path d="M3 2.5h8l2.5 2.5v8.5h-10.5z" /><path d="M5.5 2.5v3h4.5v-3M5 13.5v-4h6v4" /></Icon>
 export const IconPin = ({ filled, ...p }: P & { filled?: boolean }) => <Icon {...p}><path fill={filled ? "currentColor" : "none"} d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6 6 2Z" /><path d="M8 8.5v5.5" /></Icon>
