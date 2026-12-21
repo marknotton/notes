@@ -21,9 +21,9 @@ export interface Frames { frame?: PictureFrame, frameOpen?: PictureFrame, frameI
 
 type Tab = "card" | "open" | "injected"
 const TABS: { id: Tab, label: string, shown: string }[] = [
-  { id: "card", label: "List view", shown: "picture on the card" },
-  { id: "open", label: "Full view", shown: "picture when the note is open" },
-  { id: "injected", label: "Injected view", shown: "picture when the note is included in another note" }
+  { id: "card", label: "List", shown: "picture on the card" },
+  { id: "open", label: "Full", shown: "picture when the note is open" },
+  { id: "injected", label: "Injected", shown: "picture when the note is included in another note" }
 ]
 
 /**
@@ -134,10 +134,11 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
 
         <aside className="framer__panel">
           <h3>Style this picture</h3>
-          <div className="segmented framer__tabs" role="tablist">
-            {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} aria-pressed={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
+          <div className="folder" role="tablist">
+            {TABS.map((t) => <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}>{t.label}</button>)}
           </div>
 
+          <div className="folder__sheet">
           {tab === "injected" && (
             <label className="framer__check">
               <input type="checkbox" className="checkbox" checked={!hidden} onChange={(e) => setHidden(!e.target.checked)} />
@@ -190,6 +191,7 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
               </div>
             </section>
           </fieldset>
+          </div>
 
           <p className="text-3 framer__help">Saved on this note. The position is for this picture; shape and fit are for every picture on the note.</p>
         </aside>

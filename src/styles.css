@@ -499,6 +499,8 @@ html:has(.page) body { overflow: auto; }
 .card.is-selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .card__title { font-size: var(--fs-md); font-weight: 650; line-height: 1.35; padding-right: 28px; overflow-wrap: anywhere; }
 .card .rich--preview { max-height: 360px; overflow: hidden; mask-image: linear-gradient(#000 85%, transparent); }
+/* An included note brings its own picture and title, so leave room for them before fading out */
+.card .rich--preview:has(.embed) { max-height: 560px; mask-image: none; }
 .card__hidden { display: grid; gap: 9px; padding: 2px 0 6px; color: var(--text-3); }
 .card__hiddenhead { display: flex; align-items: center; gap: 8px; }
 .card__hiddenhead svg { flex: none; width: 14px; height: 14px; }
@@ -1000,3 +1002,11 @@ button.wcard__cvv:hover { filter: brightness(.95); }
 .framer__fields { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: inherit; }
 .framer__fields:disabled { opacity: .45; pointer-events: none; }
 .framer__stage.is-off { opacity: .35; }
+/* Folder tabs: the active tab is joined to the sheet below it, the others sit recessed */
+.folder { display: flex; align-items: flex-end; gap: 3px; margin-bottom: -17px; position: relative; z-index: 1; }
+.folder button { flex: 1 1 0; min-width: 0; white-space: nowrap; height: 32px; padding: 0 10px; border: 1px solid var(--border); border-bottom: 0; border-radius: 10px 10px 0 0; background: color-mix(in srgb, #000 22%, transparent); color: var(--text-3); font-size: var(--fs-sm); font-weight: 550; cursor: pointer; }
+.folder button:hover { color: var(--text); }
+.folder button[aria-selected="true"] { height: 36px; background: var(--folder-sheet); color: var(--text); position: relative; }
+.folder button[aria-selected="true"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: var(--folder-sheet); }
+.folder__sheet { --folder-sheet: color-mix(in srgb, #fff 6%, #14121f); display: grid; gap: 16px; padding: 16px; border: 1px solid var(--border); border-radius: 0 10px 10px 10px; background: var(--folder-sheet); }
+.framer__panel .folder { --folder-sheet: color-mix(in srgb, #fff 6%, #14121f); }
