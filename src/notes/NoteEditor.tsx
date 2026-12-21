@@ -30,7 +30,7 @@ import { NoteSettings } from "./NoteSettings"
 import { noteLink, noteLinkPath, noteReference } from "../lib/noteLink"
 import { Outline } from "./Outline"
 import { EmbedOpen, EmbedTrail, NotePicker } from "./NoteEmbed"
-import { embedNode, expandNote, includedIds } from "../../shared/embeds"
+import { embedNode, expandNote, includedIds, outlineOn } from "../../shared/embeds"
 
 // ── The note editor ───────────────────────────────────────────────────────────
 // Edits a draft copy. Save (⌘S) writes it to this device straight away; sync
@@ -63,14 +63,12 @@ interface Props {
   groupNames: (ids: string[]) => string[]
   /** Opens another note (an included note's "Open note" link). The editor saves and closes this one first */
   onOpenNote?: (id: string) => void
-  /** A new master note: ask which notes to include as soon as it opens */
-  pickOnOpen?: boolean
 }
 
 /** Set while we step back ourselves, so that popstate isn't read as the user pressing Back */
 let skipPop = false
 
-export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, groupNames, onOpenNote, pickOnOpen }: Props) {
+export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, groupNames, onOpenNote }: Props) {
   const [original, setOriginal] = useState(note)
   const [draft, setDraft] = useState(note)
   const [state, setState] = useState<SaveState>("idle")
@@ -230,7 +228,6 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
     const next = { ...body, content: [...content, ...picked.map((p) => embedNode(p.id, p.title))] }
     set({ body: next, bodyText: richToText(next) })
   }, [pickNotes, set])
-  useEffect(() => { if (pickOnOpen) void includeAtEnd() }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Locking (by hand, idle or in the background) saves an open sensitive note and closes it
   const sensitive = draft.sensitivity !== "none" || original.sensitivity !== "none"
@@ -420,8 +417,8 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             onRemove={async () => { if (await dialogs.confirm({ title: "Remove the card details?", body: "The card, its number and its code are removed from this note. The rest of the note stays.", confirmLabel: "Remove", danger: true })) set({ card: null, isCard: false }) }} />
         )}
 
-        <div className={`editor__split${draft.outline ? " has-outline" : ""}`}>
-        {draft.outline && <Outline body={draft.body} store={store} hostId={draft.id} nested={!!draft.outlineNested} />}
+        <div className={`editor__split${outlineOn(draft) ? " has-outline" : ""}`}>
+        {outlineOn(draft) && <Outline body={draft.body} store={store} hostId={draft.id} nested={!!draft.outlineNested} />}
         <div className="editor__body">
           {phone && pictures}
           {draft.type === "checklist" && (

@@ -149,11 +149,11 @@ export interface Note {
   isCard?: boolean
   /** Keep this note off the main Notes board: it only shows in its label views (and in search). Ignored while the note has no labels */
   labelOnly?: boolean
-  /** Show a list of links to the headings beside the text when the note is open */
+  /** Show a list of links to the headings (and included notes) beside the text when the note is open. Missing means automatic: on when the note includes other notes */
   outline?: boolean
   /** The title this note goes by in another note's outline sidebar when it's included there. Empty means its own title */
   outlineTitle?: string
-  /** On a master note: list the subheadings (H2) of included notes under each one in the outline sidebar */
+  /** On a note that includes others: list the subheadings (H2) of included notes under each one in the outline sidebar */
   outlineNested?: boolean
   /**
    * How wide a pinned card is on the board: normal (one column), wide (two) or full (the whole row).

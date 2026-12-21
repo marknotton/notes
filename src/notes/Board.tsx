@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Note } from "../../shared/model"
-import { IconArchive, IconCheckbox, IconFilter, IconInclude, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
+import { IconArchive, IconCheckbox, IconFilter, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
 import { NOTE_COLOURS, colourLabel, colourVar } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import type { AppSettings } from "../lib/settings"
@@ -72,7 +72,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const [query, setQuery] = useState("")
   const [filters, setFilters] = useState<Filters>(NO_FILTERS)
   const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [editing, setEditing] = useState<{ note: Note, isNew: boolean, pick?: boolean } | null>(null)
+  const [editing, setEditing] = useState<{ note: Note, isNew: boolean } | null>(null)
   const [mobileNav, setMobileNav] = useState(false)
   const [showLabels, setShowLabels] = useState(false)
   const searchRef = useRef<HTMLInputElement>(null)
@@ -131,7 +131,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     window.addEventListener("popstate", () => setTimeout(go), { once: true })
     setTimeout(go, 350)
   }, [])
-  // Notes opened from a master note, so closing one returns to the master and its edits show at once
+  // Notes opened from a note that includes them, so closing one returns to that note and its edits show at once
   const editingRef = useRef(editing); editingRef.current = editing
   const returnTo = useRef<string[]>([])
   const openFromEditor = useCallback((id: string) => {
@@ -146,13 +146,12 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     if (back) afterEditorCloses(() => openById(back))
   }, [afterEditorCloses, openById])
 
-  const startNew = useCallback((type: Note["type"] | "master") => {
-    const master = type === "master"
-    const base: Partial<Note> = { type: master ? "text" : type, ownerUid: store.uid, ...(master ? { outline: true } : {}) }
+  const startNew = useCallback((type: Note["type"]) => {
+    const base: Partial<Note> = { type, ownerUid: store.uid }
     if (view.kind === "label") base.labels = [view.label]
     if (view.kind === "group") base.groupIds = [view.groupId]
     if (type === "checklist") { base.type = "text"; base.body = EMPTY_LIST }
-    setEditing({ note: newNote(uuid(), base), isNew: true, pick: master })
+    setEditing({ note: newNote(uuid(), base), isNew: true })
   }, [store.uid, view])
 
   const withUndo = (text: string, undo: () => void) => toast(text, { action: { label: "Undo", run: undo } })
@@ -232,7 +231,6 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
           {view.kind !== "trash" && view.kind !== "archive" && (
             <>
               <button className="btn btn--primary btn--sm hide-mobile hide-compact" title="New note (C)" onClick={() => startNew("text")}><IconPlus /> <span className="topbar__label">New note</span></button>
-              <button className="btn btn--icon" aria-label="New master note" title="New master note: a note made of other notes" onClick={() => startNew("master")}><IconInclude /></button>
               <span className="topbar__sep hide-mobile hide-compact" aria-hidden />
             </>
           )}
@@ -299,7 +297,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       {editing && (
         <NoteEditor key={editing.note.id} store={store} note={editing.note} isNew={editing.isNew} autosave={settings.autosave} labels={labels}
           dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={closeEditor} onDirty={onDirty} groupNames={groupNames}
-          onShare={hooks.onShare} onOpenNote={openFromEditor} pickOnOpen={editing.pick} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
+          onShare={hooks.onShare} onOpenNote={openFromEditor} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} />
       )}
 
       {picPop.anchor && picFor && (

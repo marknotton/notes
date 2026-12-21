@@ -15,7 +15,7 @@ export function dashesToRules(doc: RichNode | null | undefined): RichNode | null
 }
 
 export interface Heading {
-  /** 3 is a subheading of an included note, listed under that note when the master asks for it */
+  /** 3 is a subheading of an included note, listed under that note when the note asks for it */
   level: 1 | 2 | 3
   text: string
   /** The id of the note this entry stands for, when it's an included note rather than a heading */

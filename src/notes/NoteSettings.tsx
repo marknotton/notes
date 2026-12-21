@@ -3,6 +3,7 @@ import type { Note } from "../../shared/model"
 import { featuredPictures } from "../../shared/model"
 import { Modal } from "../components/Dialogs"
 import { Toggle } from "../components/SettingsDialog"
+import { outlineOn } from "../../shared/embeds"
 import { headingsOf } from "../../shared/structure"
 
 // ── Settings for one note ─────────────────────────────────────────────────────
@@ -55,17 +56,17 @@ export function NoteSettings({ note, set, actions, onClose, reminderText }: Prop
       <h2 className="modal__title">Note settings</h2>
       <div className="modal__body nset__body">
         <Section title="Reading">
-          <Line label="Outline sidebar" hint={headings ? `Shows links to this note's headings (H1 and H2), and to any notes included in it, beside the text so you can jump straight to a section. ${headings} headings found now.` : "Shows links to this note's headings (H1 and H2) beside the text, like a docs site. Add a heading and it appears."}>
-            <Toggle label="Outline sidebar" checked={!!note.outline} onChange={(outline) => set({ outline })} />
+          <Line label="Outline sidebar" hint={headings ? `Shows links to this note's headings (H1 and H2), and to any notes included in it, beside the text so you can jump straight to a section. It's on by default for a note that includes other notes. ${headings} headings found now.` : "Shows links to this note's headings (H1 and H2) beside the text, like a docs site. Add a heading and it appears."}>
+            <Toggle label="Outline sidebar" checked={outlineOn(note)} onChange={(outline) => set({ outline })} />
           </Line>
-          <Line label="Subheadings of included notes" hint="For a master note: lists the H2 headings of each included note under its name in the outline sidebar, so you can jump to a section inside it. Needs the outline sidebar on.">
+          <Line label="Subheadings of included notes" hint="For a note that includes others: lists the H2 headings of each included note under its name in the outline sidebar, so you can jump to a section inside it. Needs the outline sidebar on.">
             <Toggle label="Subheadings of included notes" checked={!!note.outlineNested} onChange={(outlineNested) => set({ outlineNested })} />
           </Line>
           <Line label="Sidebar heading" hint="What this note is called in the outline sidebar of a note that includes it. Leave it empty to use the note's title.">
             <input className="input nset__input" value={note.outlineTitle ?? ""} maxLength={80} placeholder={note.title || "Untitled note"} aria-label="Sidebar heading" onChange={(e) => set({ outlineTitle: e.target.value })} />
           </Line>
           {actions.includeNotes && (
-            <Line label="Include other notes" hint="Shows other notes inside this one, live, as if they were part of it. Edit an included note and this one updates. Use it to build a master note from smaller ones.">
+            <Line label="Include other notes" hint="Shows other notes inside this one, live, as if they were part of it. Edit an included note and this one updates. Any note that includes others works as a master note, so split a big note into smaller ones and include them here.">
               <button className="btn btn--sm btn--secondary" onClick={actions.includeNotes}>Include notes…</button>
             </Line>
           )}

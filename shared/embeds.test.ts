@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { MAX_EMBED_DEPTH, embedNode, embedRef, expandEmbeds, includedIds, reaches, resolveEmbed, whyNotIncludable } from "./embeds"
+import { MAX_EMBED_DEPTH, outlineOn, embedNode, embedRef, expandEmbeds, includedIds, reaches, resolveEmbed, whyNotIncludable } from "./embeds"
 import { newNote, type Note, type RichNode } from "./model"
 import { noteToMarkdown, richToMarkdown, richToText, textToRich } from "./text"
 import { markdownToRich } from "./markdown"
@@ -79,6 +79,17 @@ describe("expanding includes for copying", () => {
   it("leaves a locked note's text out", () => {
     const s = note("s", { sensitivity: "locked", body: doc(para("PIN 1234")) })
     expect(richToMarkdown(expandEmbeds(doc(embedNode("s", "Secrets")), "m", lookup(s)))).not.toContain("1234")
+  })
+})
+
+describe("outline sidebar default", () => {
+  it("is on when a note includes others, unless the note says otherwise", () => {
+    const withInclude = doc(para("x"), embedNode("b"))
+    expect(outlineOn({ body: withInclude })).toBe(true)
+    expect(outlineOn({ body: withInclude, outline: false })).toBe(false)
+    expect(outlineOn({ body: doc(para("x")) })).toBe(false)
+    expect(outlineOn({ body: doc(para("x")), outline: true })).toBe(true)
+    expect(outlineOn({ body: null })).toBe(false)
   })
 })
 

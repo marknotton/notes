@@ -122,3 +122,6 @@ export function expandNote(n: Note, get: Lookup): Note {
   const body = expandEmbeds(n.body, n.id, get)
   return { ...n, body, bodyText: richToText(body) }
 }
+
+/** Whether the outline sidebar shows: as the note says, or by default when it includes other notes */
+export const outlineOn = (n: { outline?: boolean, body: RichNode | null }) => n.outline ?? includedIds(n.body).length > 0
