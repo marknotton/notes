@@ -1,6 +1,6 @@
 # Notes: full project handover (for an agent with no prior context)
 
-Written 2026-12-21 at commit `f5fd6b3` on `main`. Owner: **Mark Notton** (mark@yello.studio; personal GitHub `marknotton`). This file is for a machine reader: it is dense and complete rather than pretty. Read it top to bottom once, then use `CLAUDE.md`, `README.md` and `docs/*` as references.
+Written 2026-12-21 at commit `f5fd6b3` on `main`. Owner: **Mark Notton** (mark@marknotton.uk; personal GitHub `marknotton`). This file is for a machine reader: it is dense and complete rather than pretty. Read it top to bottom once, then use `CLAUDE.md`, `README.md` and `docs/*` as references.
 
 Other docs in this repo: `CLAUDE.md` (house rules, short), `README.md` (dev + release), `docs/SYNC.md`, `docs/SECURITY.md`, `docs/API.md`, `docs/home-assistant.md`, `docs/AGENT-HANDOVER.md` (a *different* handover, for the Home Assistant agent that uses the REST API), `COSTS.md`, `HISTORY.md` (release notes; the About dialog reads it).
 
