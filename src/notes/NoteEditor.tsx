@@ -3,7 +3,7 @@ import { contentDiffers, same } from "../../shared/merge"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { repairRawMarkdown } from "../../shared/markdown"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
-import { IconArchive, IconCard, IconBell, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear } from "../icons"
+import { IconArchive, IconCard, IconBell, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { useMediaQuery } from "../hooks/useMediaQuery"
@@ -20,7 +20,8 @@ import { formatEdited, formatWhen } from "./format"
 import { isEmptyNote } from "./view"
 import { LinkPreviewCard } from "./LinkPreviewCard"
 import { MAX_LINKS, fetchPreview, isUrl } from "../lib/unfurl"
-import { AttachmentStrip } from "./AttachmentStrip"
+import { AttachmentStrip, type Framing } from "./AttachmentStrip"
+import { FrameEditor } from "./FrameEditor"
 import { editorHooks } from "./editorHooks"
 import { addImages } from "../lib/attachments"
 import { InlinePictures } from "./NoteImage"
@@ -359,18 +360,22 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
     set({ attachments: draftRef.current.attachments.filter((a) => a.id !== id) })
     return true
   }
+  // Shared by the picture viewer and the footer picture shortcut
+  const framingTools: Framing | undefined = framing ? { onView: (v) => set(v), onFrame: (id, frames) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _a, frameOpen: _b, ...rest } = a; return { ...rest, ...frames } }) }),
+            onReplace: async (id, file) => {
+              const { added, skipped } = await addImages(store, note.id, [file])
+              if (!added.length) { toast(skipped[0] ?? "Couldn't use that picture", { kind: "error" }); return }
+              set({ attachments: draft.attachments.map((a) => (a.id === id ? added[0] : a)) })
+            } } : undefined
+  const picturePop = usePopover()
+  const [styling, setStyling] = useState(false)
+  const featured = featuredPictures(draft)[0]
   // On a phone the pictures scroll with the text, so more of the note is visible; on a bigger screen they stay pinned above it
   const phone = useMediaQuery("(max-width: 760px)")
   const pictures = featuredPictures(draft).length > 0 ? (
 
       <div className="editor__pics">
-        <AttachmentStrip note={draft} onClose={() => void close()} onRemove={removePicture}
-          framing={framing ? { onView: (v) => set(v), onFrame: (id, frames) => set({ attachments: draft.attachments.map((a) => { if (a.id !== id) return a; const { frame: _a, frameOpen: _b, ...rest } = a; return { ...rest, ...frames } }) }),
-            onReplace: async (id, file) => {
-              const { added, skipped } = await addImages(store, note.id, [file])
-              if (!added.length) { toast(skipped[0] ?? "Couldn't use that picture", { kind: "error" }); return }
-              set({ attachments: draft.attachments.map((a) => (a.id === id ? added[0] : a)) })
-            } } : undefined} />
+        <AttachmentStrip note={draft} onClose={() => void close()} onRemove={removePicture} framing={framingTools} />
       </div>
   ) : null
 
@@ -448,6 +453,10 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             <button className="btn btn--icon" aria-label="Reminder" title="Reminder" onClick={async () => { const t = await pickReminder(draft.reminderAt); if (t !== undefined) set({ reminderAt: t }) }}><IconBell /></button>
             <button className="btn btn--icon" aria-label="Colour and background" title="Colour and background" onClick={(e) => colourPop.open(e.currentTarget)}><IconPalette /></button>
             <button className="btn btn--icon" aria-label="Labels" title="Labels" onClick={(e) => labelPop.open(e.currentTarget)}><IconLabel /></button>
+            {draft.sensitivity !== "encrypted" && (
+              <button className="btn btn--icon" aria-label={featured ? "Card picture" : "Add a card picture"} title={featured ? "Card picture" : "Add a card picture"} aria-haspopup={featured ? "menu" : undefined}
+                onClick={(e) => { if (featured) picturePop.open(e.currentTarget); else fileInput.current?.click() }}><IconImage /></button>
+            )}
             {onShare && <button className="btn btn--icon" aria-label="Share and groups" title="Share and groups" onClick={() => onShare(draft)}><IconUsers /></button>}
             {draft.sensitivity !== "locked" && !draft.card && <button className="btn btn--icon" aria-label="Add bank card details" title="Add bank card details" onClick={addCard}><IconCard /></button>}
             {editorHooks.addLink && <button className="btn btn--icon" aria-label="Add a link preview" title="Add a link preview" onClick={() => editorHooks.addLink?.(draft, set, dialogs)}><IconLink /></button>}
@@ -463,6 +472,22 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         </div>
       </div>
 
+      {picturePop.anchor && featured && (
+        <Popover anchor={picturePop.anchor} onClose={picturePop.close}>
+          <>
+            {framingTools && <button className="menu__item" role="menuitem" onClick={() => { picturePop.close(); setStyling(true) }}><IconPencil /> Style picture</button>}
+            <button className="menu__item" role="menuitem" onClick={() => { picturePop.close(); fileInput.current?.click() }}><IconImage /> Change picture</button>
+            <button className="menu__item menu__item--danger" role="menuitem" onClick={() => { picturePop.close(); void removePicture(featured.id) }}><IconTrash /> Delete picture</button>
+          </>
+        </Popover>
+      )}
+      {styling && featured && framingTools && (
+        <div className="lightbox modal-backdrop">
+          <FrameEditor key={featured.id} att={featured} note={draft} onView={framingTools.onView} onReplace={framingTools.onReplace}
+            onCancel={() => setStyling(false)}
+            onDone={(frames, v) => { framingTools.onView(v); framingTools.onFrame(featured.id, frames); setStyling(false) }} />
+        </div>
+      )}
       {colourPop.anchor && (
         <Popover anchor={colourPop.anchor} onClose={colourPop.close}>
           <ColourPicker colour={draft.colour} background={draft.background} onColour={(colour) => set({ colour })} onBackground={(background) => set({ background })}
