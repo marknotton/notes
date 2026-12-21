@@ -3,6 +3,8 @@ import type { Attachment, RichNode } from "../../shared/model"
 import { InlinePicture } from "./NoteImage"
 import { dashesToRules } from "../../shared/structure"
 import { embedRef } from "../../shared/embeds"
+import { safeHref, splitLinks } from "../../shared/links"
+import { openExternal } from "../lib/platform"
 import { EmbedTrail, IncludedNote } from "./NoteEmbed"
 
 // ── Read-only rich text for cards ─────────────────────────────────────────────
@@ -37,20 +39,39 @@ function block(n: RichNode, key: number | string, pictures: Attachment[]): React
   }
 }
 
+/** A link in read-only text: opens outside the app and never also opens the card it sits in */
+function Anchor({ href, children }: { href: string, children: ReactNode }) {
+  return (
+    <a className="rich__link" href={href} target="_blank" rel="noopener noreferrer nofollow" title={href}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); void openExternal(href) }}
+      onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation() }}>{children}</a>
+  )
+}
+
 function inline(nodes: RichNode[] | undefined): ReactNode {
   return (nodes ?? []).map((n, i) => {
     if (n.type === "hardBreak") return <br key={i} />
     if (n.type !== "text") return null
-    let el: ReactNode = n.text
-    for (const m of n.marks ?? []) {
-      if (m.type === "bold") el = <strong>{el}</strong>
-      else if (m.type === "italic") el = <em>{el}</em>
-      else if (m.type === "underline") el = <u>{el}</u>
-      else if (m.type === "strike") el = <s>{el}</s>
-      else if (m.type === "code") el = <code>{el}</code>
-      else if (m.type === "textSize") el = <span className={`ts ts--${String(m.attrs?.size ?? "large")}`}>{el}</span>
-      else if (m.type === "link") el = <span className="rich__link">{el}</span>
-    }
-    return <span key={i}>{el}</span>
+    const marks = n.marks ?? []
+    const linkMark = marks.find((m) => m.type === "link")
+    const plainCode = marks.some((m) => m.type === "code")
+    // Marked links use their address; bare addresses in ordinary text are found here
+    const runs: { text: string, href?: string }[] = linkMark
+      ? [{ text: n.text ?? "", href: safeHref(linkMark.attrs?.href) ?? undefined }]
+      : plainCode ? [{ text: n.text ?? "" }] : splitLinks(n.text ?? "")
+    return runs.map((run, j) => {
+      let el: ReactNode = run.text
+      for (const m of marks) {
+        if (m.type === "bold") el = <strong>{el}</strong>
+        else if (m.type === "italic") el = <em>{el}</em>
+        else if (m.type === "underline") el = <u>{el}</u>
+        else if (m.type === "strike") el = <s>{el}</s>
+        else if (m.type === "code") el = <code>{el}</code>
+        else if (m.type === "textSize") el = <span className={`ts ts--${String(m.attrs?.size ?? "large")}`}>{el}</span>
+      }
+      if (run.href) el = <Anchor href={run.href}>{el}</Anchor>
+      else if (linkMark) el = <span className="rich__link">{el}</span>
+      return <span key={`${i}-${j}`}>{el}</span>
+    })
   })
 }

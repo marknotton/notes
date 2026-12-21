@@ -549,6 +549,8 @@ html:has(.page) body { overflow: auto; }
 .rich pre code { background: none; padding: 0; }
 .rich hr { border: 0; border-top: 1px solid var(--border-strong); margin: 1em 0; }
 .rich a, .rich__link { color: var(--accent-ink); text-decoration: underline; text-decoration-color: var(--accent-border); text-underline-offset: 2px; }
+.rich--preview a { cursor: pointer; overflow-wrap: anywhere; }
+.rich--preview a:hover { text-decoration-color: currentColor; }
 .rich p.is-editor-empty:first-child::before { content: attr(data-placeholder); color: var(--text-3); float: left; height: 0; pointer-events: none; }
 .rich--preview { font-size: var(--fs); color: var(--text); }
 .rich--preview h1 { font-size: 1.2em; }

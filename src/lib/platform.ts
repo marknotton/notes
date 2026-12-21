@@ -1,4 +1,5 @@
 import * as native from "./tauri"
+import { safeHref } from "../../shared/links"
 
 // ── Platform: the one place that knows desktop/Android from the browser ───────
 // Everything that differs between the Tauri shell and the PWA goes through
@@ -85,12 +86,15 @@ export async function saveSettings(json: string): Promise<void> {
 
 /** Opens a URL in the system browser (desktop/Android) or a new tab */
 export async function openExternal(url: string) {
-  if (!/^https?:\/\//i.test(url) && !/^mailto:/i.test(url)) return
+  const href = safeHref(url)
+  if (!href) return
   if (isTauri) {
     const { openUrl } = await import("@tauri-apps/plugin-opener")
-    await openUrl(url)
+    await openUrl(href)
+  } else if (/^(mailto|tel):/i.test(href)) {
+    window.location.href = href
   } else {
-    window.open(url, "_blank", "noopener")
+    window.open(href, "_blank", "noopener,noreferrer")
   }
 }
 

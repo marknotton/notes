@@ -1,5 +1,6 @@
 import type { RichNode } from "./model"
 import { richToMarkdown } from "./text"
+import { findLinks, safeHref } from "./links"
 
 // ── Markdown → rich text ──────────────────────────────────────────────────────
 // A small parser for the Markdown people actually paste into notes: headings,
@@ -14,13 +15,14 @@ type Mark = { type: string, attrs?: Record<string, unknown> }
 const INLINE: { re: RegExp, make: (m: RegExpExecArray, marks: Mark[]) => RichNode[] }[] = [
   { re: /\\([\\`*_{}[\]()#+\-.!~>|])/, make: (m, marks) => text(m[1], marks) },
   { re: /`([^`]+)`/, make: (m, marks) => text(m[1], [...marks, { type: "code" }]) },
-  { re: /\[([^\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/, make: (m, marks) => inline(m[1], [...marks, { type: "link", attrs: { href: m[2] } }]) },
+  { re: /\[([^\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/, make: (m, marks) => { const href = safeHref(m[2]); return inline(m[1], href ? [...marks, { type: "link", attrs: { href } }] : marks) } },
   { re: /\*\*(?=\S)(.+?)(?<=\S)\*\*|__(?=\S)(.+?)(?<=\S)__/, make: (m, marks) => inline(m[1] ?? m[2], [...marks, { type: "bold" }]) },
   { re: /<u>(.+?)<\/u>/, make: (m, marks) => inline(m[1], [...marks, { type: "underline" }]) },
   { re: /<span data-size="(small|large|huge)">(.+?)<\/span>/, make: (m, marks) => inline(m[2], [...marks, { type: "textSize", attrs: { size: m[1] } }]) },
   { re: /~~(?=\S)(.+?)(?<=\S)~~/, make: (m, marks) => inline(m[1], [...marks, { type: "strike" }]) },
   { re: /\*(?=[^\s*])(.+?)(?<=[^\s*])\*(?!\*)|(?<![A-Za-z0-9_])_(?=[^\s_])(.+?)(?<=[^\s_])_(?![A-Za-z0-9_])/, make: (m, marks) => inline(m[1] ?? m[2], [...marks, { type: "italic" }]) },
-  { re: /https?:\/\/[^\s<>]*[^\s<>.,;:!?)"'\]]/, make: (m, marks) => text(m[0], [...marks, { type: "link", attrs: { href: m[0] } }]) }
+  // Bare web addresses, www. addresses and emails
+  { re: new RegExp(String.raw`(?<![A-Za-z0-9@./-])(?:https?:\/\/|www\.)[^\s<>]*[^\s<>.,;:!?)"'\]]|[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}`, "i"), make: (m, marks) => { const l = findLinks(m[0])[0]; return text(m[0], l ? [...marks, { type: "link", attrs: { href: l.href } }] : marks) } }
 ]
 
 const text = (t: string, marks: Mark[]): RichNode[] =>

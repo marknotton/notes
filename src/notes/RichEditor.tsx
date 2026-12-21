@@ -10,6 +10,8 @@ import { richToMarkdown } from "../../shared/text"
 import { dashesToRules, isDashLine } from "../../shared/structure"
 import { IconBold, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconImage, IconInclude, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
 import { openExternal } from "../lib/platform"
+import { safeHref } from "../../shared/links"
+import { BareLinks } from "./bareLinks"
 import { extraExtensions } from "./editorExtensions"
 import { NoteImage } from "./NoteImage"
 import { NoteEmbed } from "./NoteEmbed"
@@ -61,12 +63,13 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
     extensions: [
       StarterKit.configure({
         heading: { levels: [1, 2, 3] },
-        link: { openOnClick: false, autolink: true, linkOnPaste: true, HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" } }
+        link: { openOnClick: false, autolink: true, linkOnPaste: true, protocols: ["mailto", "tel"], HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" } }
       }),
       TaskList,
       NoteImage,
       NoteEmbed,
       TextSize,
+      BareLinks,
       DashLine,
       TaskItem.configure({ nested: true }),
       Placeholder.configure({ placeholder }),
@@ -77,9 +80,10 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
     editorProps: {
       attributes: { class: "rich", spellcheck: "true" },
       handleClick: (_view, _pos, event) => {
-        // ⌘/Ctrl-click opens links in the system browser
+        // ⌘/Ctrl-click opens links in the system browser. A plain click just places the cursor, so link text stays editable
         const a = (event.target as HTMLElement).closest("a")
-        if (a && (event.metaKey || event.ctrlKey)) { void openExternal(a.href); return true }
+        const href = a && safeHref(a.getAttribute("href"))
+        if (href && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void openExternal(href); return true }
         return false
       },
       // Pasted Markdown becomes formatted text. Ordinary text and rich pastes are left alone
