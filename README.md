@@ -98,6 +98,7 @@ Proper signing needs an Apple Developer account (about £79 a year) and a Window
 
 - [How sync works](docs/SYNC.md): local first storage, merging, conflicts and losing access
 - [Security model](docs/SECURITY.md): who can see what, and what can't be taken back
+- [Backup and restore](docs/BACKUP.md): the one-file backup, what's in it, encrypted notes and passwords, and what can still be lost
 - [REST API](docs/API.md): tokens, endpoints, webhooks and limits
 - [Home Assistant](docs/home-assistant.md): sensors, commands, automations and AI assistant examples
 - [Costs](COSTS.md): what Firebase costs, what keeps it low, and how to cap it

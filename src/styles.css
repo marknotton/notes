@@ -1065,3 +1065,15 @@ button.wcard__cvv:hover { filter: brightness(.95); }
   .prefs__sub { display: inline; }
   .prefs__head { gap: 4px; }
 }
+
+/* Settings → Backup and restore */
+.backup__box { padding: 14px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface-2); }
+.backup__warn { color: var(--warning); font-size: var(--fs-sm); font-weight: 550; }
+.backup__alert { margin: 0; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--error-soft); color: var(--error); font-size: var(--fs-sm); }
+.backup__list { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: var(--fs-sm); }
+.backup__mode { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.backup__mode > span { display: grid; gap: 2px; }
+.backup__mode > input { flex: none; margin-top: 2px; }
+.backup__details summary { cursor: pointer; font-size: var(--fs-sm); color: var(--text-2); }
+.backup__progress { display: inline-flex; align-items: center; gap: 8px; }
+.backup__progress progress { width: 120px; height: 6px; accent-color: var(--accent); }

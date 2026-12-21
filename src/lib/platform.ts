@@ -102,6 +102,43 @@ export async function copyText(text: string) {
   await navigator.clipboard.writeText(text)
 }
 
+// ── Saving files ──────────────────────────────────────────────────────────────
+
+/**
+ * Hands the person a file to keep. Browsers use the save dialog where there is
+ * one (Chrome, Edge) and a normal download elsewhere. The Android app offers the
+ * share sheet (so it can go to Drive or be saved to Files), and falls back to a
+ * download. Returns how it went, or "cancelled" if the person closed the dialog.
+ */
+export async function saveFile(blob: Blob, filename: string, mime: string): Promise<"saved" | "shared" | "downloaded" | "cancelled"> {
+  const file = new File([blob], filename, { type: mime })
+  if (isAndroid && typeof navigator.canShare === "function" && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: filename }); return "shared" } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return "cancelled"
+    }
+  }
+  type Picker = (o: unknown) => Promise<{ createWritable: () => Promise<{ write: (b: Blob) => Promise<void>, close: () => Promise<void> }> }>
+  const picker = (window as Window & { showSaveFilePicker?: Picker }).showSaveFilePicker
+  if (picker && !isTauri) {
+    try {
+      const h = await picker({ suggestedName: filename, types: [{ description: "Notes backup", accept: { [mime]: [/\.[^.]+$/.exec(filename)?.[0] ?? ".zip"] } }] })
+      const w = await h.createWritable()
+      await w.write(blob)
+      await w.close()
+      return "saved"
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return "cancelled"
+      // Anything else (a blocked picker, say): fall through to a plain download
+    }
+  }
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement("a")
+  a.href = url; a.download = filename
+  document.body.appendChild(a); a.click(); a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 60_000)
+  return "downloaded"
+}
+
 // ── Biometrics (Android app) ──────────────────────────────────────────────────
 // The Android Keystore holds a key that only a fingerprint or face scan can
 // use (see BiometricVaultPlugin.kt). Elsewhere the page uses WebAuthn instead
