@@ -434,6 +434,14 @@ html:has(.page) body { overflow: auto; }
 /* ── Mobile ── */
 .fab { display: none; }
 .bottombar { display: none; }
+.fab, .fab:hover { cursor: pointer; }
+/* Compact: the top bar is too tight for a New note button, so use the floating one instead */
+@media (max-width: 1200px) {
+  .topbar .hide-compact { display: none; }
+  .fab { display: grid; place-items: center; position: fixed; z-index: 40; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); width: 56px; height: 56px; border-radius: 18px; border: 0; background: var(--accent); color: var(--on-accent); box-shadow: var(--shadow-lg); }
+  .fab svg { width: 22px; height: 22px; }
+  .app__main { padding-bottom: 100px; }
+}
 @media (max-width: 760px) {
   :root { --topbar-h: 56px; }
   .topbar { grid-template-columns: auto minmax(0, 1fr) auto; gap: 8px; }

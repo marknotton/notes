@@ -199,8 +199,8 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
         <div className="topbar__actions">
           {view.kind !== "trash" && view.kind !== "archive" && (
             <>
-              <button className="btn btn--primary btn--sm hide-mobile" title="New note (C)" onClick={() => startNew("text")}><IconPlus /> <span className="topbar__label">New note</span></button>
-              <span className="topbar__sep hide-mobile" aria-hidden />
+              <button className="btn btn--primary btn--sm hide-mobile hide-compact" title="New note (C)" onClick={() => startNew("text")}><IconPlus /> <span className="topbar__label">New note</span></button>
+              <span className="topbar__sep hide-mobile hide-compact" aria-hidden />
             </>
           )}
           <button className={`btn btn--icon hide-mobile${filtering ? " is-active" : ""}`} aria-label="Filter" title="Filter" onClick={(e) => filterPop.open(e.currentTarget)}><IconFilter /></button>
