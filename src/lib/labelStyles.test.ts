@@ -7,6 +7,10 @@ describe("sanitiseStyle", () => {
     const s = sanitiseStyle({ at: 5, icon: "rocket", colour: "sky", layout: "list", cardWidth: 9999, density: "huge", pictureShape: "1:1", showCardMeta: "yes", image: "bad id!" })!
     expect(s).toEqual({ at: 5, icon: "rocket", colour: "sky", layout: "list", cardWidth: 420, pictureShape: "1:1" })
   })
+  it("keeps a light or dark mode and drops anything else", () => {
+    expect(sanitiseStyle({ at: 1, mode: "dark" })!.mode).toBe("dark")
+    expect(sanitiseStyle({ at: 1, mode: "neon" })!.mode).toBeUndefined()
+  })
   it("accepts custom hex colours but not the no-colour value", () => {
     expect(sanitiseStyle({ at: 1, colour: "#AABBCC" })!.colour).toBe("#AABBCC")
     expect(sanitiseStyle({ at: 1, colour: "default" })!.colour).toBeUndefined()

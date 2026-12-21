@@ -22,10 +22,10 @@ const SUGGESTED = ["tag", "star", "heart", "briefcase", "home", "book-open", "gr
 const PAGE = 96
 
 export function useLabelImage(ss: LabelStyleStore | null, id: string | undefined) {
-  const [url, setUrl] = useState<string | null>(null)
+  const [url, setUrl] = useState<string | null>(() => ss?.peekImage(id) ?? null)
   useEffect(() => {
     let live = true
-    setUrl(null)
+    setUrl(ss?.peekImage(id) ?? null)
     if (ss && id) void ss.getImage(id).then((u) => { if (live) setUrl(u) })
     return () => { live = false }
   }, [ss, id])
@@ -115,6 +115,17 @@ function Appearance({ label, ss, style, image, onReset }: { label: string, ss: L
         </div>
         <Row label="Your own colour" hint="Pick one or type a hex code">
           <HexColour label="Label colour" value={style?.colour && isHex(style.colour) ? style.colour : null} fallback="#5b4bdb" onChange={(colour) => ss.set(label, { colour })} />
+        </Row>
+      </section>
+
+      <section className="settings__section">
+        <span className="panel__label">Light or dark</span>
+        <Row label="While viewing this label" hint="Overrides the app's light or dark setting">
+          <div className="segmented">
+            <button aria-pressed={!style?.mode} onClick={() => ss.set(label, { mode: undefined })}>Follow app</button>
+            <button aria-pressed={style?.mode === "light"} onClick={() => ss.set(label, { mode: "light" })}>Light</button>
+            <button aria-pressed={style?.mode === "dark"} onClick={() => ss.set(label, { mode: "dark" })}>Dark</button>
+          </div>
         </Row>
       </section>
 

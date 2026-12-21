@@ -17,6 +17,8 @@ export interface LabelStyle {
   background?: string
   /** The id of an uploaded picture used as the background */
   image?: string
+  /** Light or dark while you view this label, whatever the app is set to */
+  mode?: "light" | "dark"
   layout?: Layout
   cardWidth?: number
   density?: Density
@@ -32,7 +34,7 @@ export interface LabelStyle {
 
 export type LabelStyles = Record<string, LabelStyle>
 
-export const APPEARANCE_KEYS = ["icon", "colour", "background", "image"] as const
+export const APPEARANCE_KEYS = ["icon", "colour", "background", "image", "mode"] as const
 export const LAYOUT_KEYS = ["layout", "cardWidth", "density", "radius", "fontScale", "showCardMeta", "pictureShape", "pictureFit", "pictureMaxHeight"] as const
 export type LabelSection = "appearance" | "layout" | "all"
 
@@ -51,6 +53,7 @@ export function sanitiseStyle(raw: unknown): LabelStyle | null {
   set("colour", typeof r.colour === "string" && (isHex(r.colour) || (NOTE_COLOURS as readonly string[]).includes(r.colour)) && r.colour !== "default" ? r.colour : undefined)
   set("background", id(r.background))
   set("image", id(r.image))
+  set("mode", pick<"light" | "dark">(r.mode, ["light", "dark"]))
   set("layout", pick<Layout>(r.layout, ["masonry", "grid", "list"]))
   set("cardWidth", num(r.cardWidth, 180, 420))
   set("density", pick<Density>(r.density, ["compact", "comfortable", "spacious"]))

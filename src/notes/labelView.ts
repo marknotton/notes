@@ -12,7 +12,7 @@ const SPACE = { compact: 0.7, comfortable: 1, spacious: 1.35 } as const
  * and its own card width, corners, text size and spacing (these are CSS variables, so
  * everything inside follows). Returns undefined for a label with no style.
  */
-export function labelBoardStyle(style: LabelStyle | undefined, eff: AppSettings, image: string | null): CSSProperties | undefined {
+export function labelBoardStyle(style: LabelStyle | undefined, eff: AppSettings): CSSProperties | undefined {
   if (!style) return undefined
   const css: Record<string, string | number> = {}
   if (style.cardWidth !== undefined) css["--card-w"] = `${eff.cardWidth}px`
@@ -28,12 +28,19 @@ export function labelBoardStyle(style: LabelStyle | undefined, eff: AppSettings,
     css["--gap"] = `${14 * sp}px`
     css["--pad"] = `${14 * sp}px`
   }
+  if (style.colour) css["--label-ink"] = inkOf(style.colour)
+  return Object.keys(css).length ? (css as CSSProperties) : undefined
+}
+
+/** The label's colour wash, background and picture as one stack of layers for the page behind everything, or null */
+export function labelBackdropStyle(style: LabelStyle | undefined, image: string | null): CSSProperties | null {
+  if (!style) return null
+  const css: Record<string, string> = {}
   const layers: string[] = [], sizes: string[] = [], positions: string[] = [], attach: string[] = [], repeats: string[] = []
   const add = (img: string, size = "100% 100%", pos = "0 0", at = "scroll", repeat = "no-repeat") => { layers.push(img); sizes.push(size); positions.push(pos); attach.push(at); repeats.push(repeat) }
   if (style.colour) {
     const c = isHex(style.colour) ? style.colour : colourVar(style.colour)
     const wash = `color-mix(in srgb, ${c} ${isHex(style.colour) ? 14 : 38}%, transparent)`
-    css["--label-ink"] = inkOf(style.colour)
     add(`linear-gradient(${wash}, ${wash})`)
   }
   if (image && style.image) {
@@ -51,5 +58,5 @@ export function labelBoardStyle(style: LabelStyle | undefined, eff: AppSettings,
     css.backgroundAttachment = attach.join(", ")
     css.backgroundRepeat = repeats.join(", ")
   }
-  return Object.keys(css).length ? (css as CSSProperties) : undefined
+  return layers.length ? (css as CSSProperties) : null
 }

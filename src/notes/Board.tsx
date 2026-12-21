@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import type { Note } from "../../shared/model"
 import { IconArchive, IconCheckbox, IconPencil, IconFilter, IconMenu, IconPalette, IconPin, IconPlus, IconRestore, IconSearch, IconText, IconTrash, IconUnarchive, IconX } from "../icons"
 import { NOTE_COLOURS, colourLabel, colourVar } from "../lib/backgrounds"
@@ -8,7 +8,10 @@ import { LabelStyleStore } from "../lib/labelStyleStore"
 import { LabelIcon } from "../lib/labelIcons"
 import { effectiveSettings, isStyled } from "../lib/labelStyles"
 import { LabelStyleDialog, useLabelImage } from "./LabelStyleDialog"
-import { labelBoardStyle } from "./labelView"
+import { labelBackdropStyle, labelBoardStyle } from "./labelView"
+import { LabelBackdrop } from "./LabelBackdrop"
+import { themed } from "../lib/themeTransition"
+import { setThemeOverride } from "../lib/theme"
 import type { NoteStore } from "../lib/store/noteStore"
 import { scheduleReminders } from "../lib/reminders"
 import { Popover, usePopover } from "../components/Popover"
@@ -164,6 +167,14 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     setEditing({ note: newNote(uuid(), base), isNew: true })
   }, [store.uid, view])
 
+  /** Switching views fades between looks when the label's style differs from where you are now */
+  const changeView = useCallback((v: View) => {
+    const look = (x: View) => (x.kind === "label" ? JSON.stringify({ ...styles[x.label], at: 0 }) : "")
+    const change = () => { setView(v); setSelected(new Set()) }
+    if (look(v) !== look(view)) themed(change)
+    else change()
+  }, [styles, view])
+
   const withUndo = (text: string, undo: () => void) => toast(text, { action: { label: "Undo", run: undo } })
 
   const actions: CardActions = useMemo(() => ({
@@ -222,7 +233,12 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
   const labelStyle = view.kind === "label" ? styles[view.label] : undefined
   const eff = useMemo(() => effectiveSettings(settings, labelStyle), [settings, labelStyle])
   const labelImage = useLabelImage(ss, labelStyle?.image)
-  const boardStyle = useMemo(() => labelBoardStyle(labelStyle, eff, labelImage), [labelStyle, eff, labelImage])
+  const boardStyle = useMemo(() => labelBoardStyle(labelStyle, eff), [labelStyle, eff])
+  const backdrop = useMemo(() => labelBackdropStyle(labelStyle, labelImage), [labelStyle, labelImage])
+  // A label can be light or dark whatever the app is set to (a layout effect, so it lands in the same frame as the view change)
+  const labelMode = labelStyle?.mode ?? null
+  useLayoutEffect(() => { setThemeOverride(labelMode) }, [labelMode])
+  useEffect(() => () => setThemeOverride(null), [])
   const pictureDefaults: PictureDefaults = useMemo(() => ({ shape: eff.pictureShape, fit: eff.pictureFit, maxHeight: eff.pictureMaxHeight, cardWidth: eff.cardWidth }),
     [eff.pictureShape, eff.pictureFit, eff.pictureMaxHeight, eff.cardWidth])
   const filtering = filters.colour || filters.type || filters.hasAttachments || filters.hasLinks
@@ -231,6 +247,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
     <AttachmentStore.Provider value={store}>
     <EmbedOpen.Provider value={openById}>
     <PictureDefaultsContext.Provider value={pictureDefaults}>
+      <LabelBackdrop look={backdrop} />
       <header className="topbar">
         <div className="topbar__left">
           <button className="btn btn--icon" aria-label="Menu" title="Show or hide the sidebar" onClick={() => (matchMedia("(max-width: 760px)").matches ? setMobileNav(true) : update({ sidebarOpen: !settings.sidebarOpen }))}><IconMenu /></button>
@@ -255,11 +272,11 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       </header>
 
       <div className="app__body">
-        <Sidebar view={view} setView={(v) => { setView(v); setSelected(new Set()) }} labels={labels} styles={styles} onEditLabel={(l) => { setStyleFor(l); setMobileNav(false) }} onLabelMenu={(label, anchor) => setLabelMenu({ label, anchor })} groups={hooks.groups} counts={counts}
+        <Sidebar view={view} setView={changeView} labels={labels} styles={styles} onEditLabel={(l) => { setStyleFor(l); setMobileNav(false) }} onLabelMenu={(label, anchor) => setLabelMenu({ label, anchor })} groups={hooks.groups} counts={counts}
           collapsed={!settings.sidebarOpen} mobileOpen={mobileNav} onCloseMobile={() => setMobileNav(false)}
           onEditLabels={() => setShowLabels(true)} onManageGroups={hooks.onManageGroups} footer={hooks.sidebarFooter} />
 
-        <main className={`app__main${boardStyle ? " has-label-style" : ""}`} style={boardStyle}>
+        <main className="app__main" style={boardStyle}>
           {hooks.banner}
           {selected.size > 0 && (
             <div className="selection">

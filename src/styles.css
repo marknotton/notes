@@ -1039,7 +1039,6 @@ button.wcard__cvv:hover { filter: brightness(.95); }
 .view-title--label .view-title__icon { display: grid; place-items: center; color: var(--label-ink, var(--text-2)); }
 .view-title--label .btn--icon { opacity: .55; }
 .view-title--label:hover .btn--icon, .view-title--label .btn--icon:focus-visible { opacity: 1; }
-.app__main.has-label-style { border-radius: var(--radius-lg); }
 .prefs__head .btn--ghost { margin-left: auto; margin-right: 6px; }
 .prefs__sub { display: none; color: var(--text-3); font-weight: 500; }
 .prefs__dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-left: 8px; vertical-align: middle; }
@@ -1077,3 +1076,20 @@ button.wcard__cvv:hover { filter: brightness(.95); }
 .backup__details summary { cursor: pointer; font-size: var(--fs-sm); color: var(--text-2); }
 .backup__progress { display: inline-flex; align-items: center; gap: 8px; }
 .backup__progress progress { width: 120px; height: 6px; accent-color: var(--accent); }
+
+/* The label's look sits behind the whole page */
+.label-backdrop { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+.label-backdrop__layer { position: absolute; inset: 0; }
+.app:has(.label-backdrop.is-on) { background-image: none; }
+html.theming .label-backdrop__layer.is-current { animation: label-fade .45s cubic-bezier(.4, 0, .2, 1) both; }
+@keyframes label-fade { from { opacity: 0; } to { opacity: 1; } }
+/* Without view transitions, colours ease for a moment after a label change */
+html.theming *, html.theming *::before, html.theming *::after {
+  transition: background-color .4s cubic-bezier(.4, 0, .2, 1), color .4s cubic-bezier(.4, 0, .2, 1), border-color .4s cubic-bezier(.4, 0, .2, 1), fill .4s, stroke .4s, box-shadow .4s !important;
+}
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .45s; animation-timing-function: cubic-bezier(.4, 0, .2, 1); }
+@media (prefers-reduced-motion: reduce) {
+  html.theming *, html.theming *::before, html.theming *::after { transition: none !important; }
+  html.theming .label-backdrop__layer.is-current { animation: none; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}

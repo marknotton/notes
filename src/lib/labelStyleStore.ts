@@ -41,13 +41,14 @@ export class LabelStyleStore {
     this.styles = sanitiseStyles(await this.store.getMeta<LabelStyles>(META))
     this.dirty = !!(await this.store.getMeta<boolean>(`${META}:dirty`))
     this.emit()
+    this.warmImages()
     const ref = this.remote
     if (!ref) return
     this.unsub = onSnapshot(ref, (snap) => {
       const theirs = snap.exists() ? parse(snap.data().json) : {}
       const merged = mergeStyles(this.styles, theirs)
       const changed = JSON.stringify(merged) !== JSON.stringify(this.styles)
-      if (changed) { this.styles = merged; void this.persist(); this.emit() }
+      if (changed) { this.styles = merged; void this.persist(); this.emit(); this.warmImages() }
       // We know something they don't (an edit made offline): send it
       if (JSON.stringify(merged) !== JSON.stringify(theirs)) this.schedulePush()
     }, () => {})
@@ -73,6 +74,12 @@ export class LabelStyleStore {
     const ref = this.imageRef(id)
     if (ref) void setDoc(ref, { data }).catch(() => {})
   }
+
+  /** Fetches every background picture up front, so switching labels never waits for one */
+  private warmImages() { for (const st of Object.values(this.styles)) if (st.image) void this.getImage(st.image) }
+
+  /** A background picture if it's already in memory */
+  peekImage(id: string | undefined): string | null { return (id && this.images.get(id)) || null }
 
   destroy() {
     live.delete(this)
