@@ -453,6 +453,12 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
 
         <div className="editor__head">
           <input className="editor__title" placeholder="Title" value={draft.title} maxLength={300} onChange={(e) => set({ title: e.target.value })}
+            onKeyDown={(e) => {
+              if (e.key !== "Enter" || e.nativeEvent.isComposing) return
+              e.preventDefault()
+              if (draft.type === "checklist") document.querySelector<HTMLElement>(".editor__body .ProseMirror, .editor__body input")?.focus()
+              else editorHooks.editor?.commands.focus("start")
+            }}
             autoFocus={isNew} />
           <button className={`btn btn--icon${draft.pinned ? " is-active" : ""}`} aria-label={draft.pinned ? "Unpin" : "Pin"} title={draft.pinned ? "Unpin (⇧⌘P)" : "Pin (⇧⌘P)"} onClick={() => set({ pinned: !draft.pinned })}><IconPin filled={draft.pinned} /></button>
         </div>
