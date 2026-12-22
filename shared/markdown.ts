@@ -1,6 +1,7 @@
 import type { RichNode } from "./model"
 import { richToMarkdown } from "./text"
 import { findLinks, safeHref } from "./links"
+import { VAR_TAG, variableFromMarkdown } from "./variables"
 
 // ── Markdown → rich text ──────────────────────────────────────────────────────
 // A small parser for the Markdown people actually paste into notes: headings,
@@ -14,6 +15,8 @@ type Mark = { type: string, attrs?: Record<string, unknown> }
 
 const INLINE: { re: RegExp, make: (m: RegExpExecArray, marks: Mark[]) => RichNode[] }[] = [
   { re: /\\([\\`*_{}[\]()#+\-.!~>|])/, make: (m, marks) => text(m[1], marks) },
+  // A variable chip: <var data="…">value</var>
+  { re: new RegExp(VAR_TAG.source), make: (m, marks) => { const v = variableFromMarkdown(m[1]); return v ? [v] : text(m[2], marks) } },
   { re: /`([^`]+)`/, make: (m, marks) => text(m[1], [...marks, { type: "code" }]) },
   { re: /\[([^\]]+)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)/, make: (m, marks) => { const href = safeHref(m[2]); return inline(m[1], href ? [...marks, { type: "link", attrs: { href } }] : marks) } },
   { re: /\*\*(?=\S)(.+?)(?<=\S)\*\*|__(?=\S)(.+?)(?<=\S)__/, make: (m, marks) => inline(m[1] ?? m[2], [...marks, { type: "bold" }]) },

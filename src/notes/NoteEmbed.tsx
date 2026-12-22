@@ -70,7 +70,7 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle
         )}
         {showTitle && title && <div className="embed__title" role="heading" aria-level={1}>{title}</div>}
         {!showTitle && title && onShowTitle && <p className="embed__titlehint text-3" contentEditable={false}>Title hidden. <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onShowTitle}>Show “{title}”</button></p>}
-        {hasBody && <RichPreview doc={n.body} maxBlocks={Infinity} pictures={n.attachments} exact />}
+        {hasBody && <RichPreview doc={n.body} maxBlocks={Infinity} pictures={n.attachments} varsOf={n.id} exact />}
         {items.length > 0 && (
           <div className="rich rich--preview">
             <ul className="rich__tasks">

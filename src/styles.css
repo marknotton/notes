@@ -1133,3 +1133,28 @@ html.theming *, html.theming *::before, html.theming *::after {
 .shot { position: fixed; left: -10000px; top: 0; padding: 24px; pointer-events: none; color: var(--text); font-family: var(--font); font-size: var(--fs); line-height: 1.5; }
 .shot .card, .shot .card:hover { transform: none; box-shadow: var(--shadow-sm); padding-bottom: calc(var(--pad) + 2px); }
 .shot .card .rich--preview, .shot .card .rich--preview:has(.embed) { max-height: none; overflow: visible; mask-image: none; }
+
+/* ── Variables ──────────────────────────────────────────────────────────────── */
+.var-chip { border-bottom: 1.5px dotted var(--accent-border); cursor: pointer; border-radius: 2px; transition: background .12s; white-space: pre-wrap; }
+.var-chip:hover, .var-chip.is-selected, .var-chip:focus-visible { background: var(--accent-soft); outline: none; }
+.var-chip--read { cursor: inherit; }
+.var-chip--read:hover { background: none; }
+.var-chip--idle, .var-chip--warn { border-bottom-color: var(--warning); }
+.var-chip--error { border-bottom-color: var(--error); color: var(--error); }
+.vardlg { display: block; max-height: calc(100dvh - 32px); overflow-y: auto; }
+.vardlg form { display: grid; gap: 12px; }
+.vardlg .field { gap: 4px; }
+.vardlg__kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.vardlg__two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.vardlg__method { width: 90px; flex: none; }
+.vardlg__code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: var(--fs-sm); }
+.vardlg__check { display: flex; gap: 8px; align-items: flex-start; }
+.vardlg__check .checkbox { margin-top: 3px; }
+.vardlg__result { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; padding: 10px 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--border); }
+.vardlg__err { color: var(--error); font-size: var(--fs-sm); }
+.vardlg__trust { padding: 10px 12px; border-radius: var(--radius-sm); background: var(--warning-soft); color: var(--text); font-size: var(--fs-sm); margin: 0; }
+.vardlg .modal__actions { margin-top: 4px; }
+@media (max-width: 600px) { .vardlg__two { grid-template-columns: 1fr; } }
+.secretlist { display: grid; gap: 6px; }
+.secretlist__row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.secretlist__row code { font-size: var(--fs-sm); }

@@ -1,3 +1,4 @@
+import { VariablesPanel } from "./notes/VariablesPanel"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppBar } from "./components/AppBar"
 import { AboutDialog } from "./components/AboutDialog"
@@ -164,10 +165,11 @@ export default function App() {
   const backupTab: SettingsTab[] = store && settings
     ? [{ id: "backup", label: "Backup and restore", render: () => <BackupPanel store={store} vault={vault} signedIn={!!user} groups={groups.map((g) => ({ id: g.id, name: g.name }))} settings={settings} update={update} dialogs={dialogs} /> }]
     : []
+  const variablesTab: SettingsTab[] = [{ id: "variables", label: "Variables", render: () => <VariablesPanel dialogs={dialogs} /> }]
   const extraTabs: SettingsTab[] = user
-    ? [...securityTab, ...backupTab, { id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> },
+    ? [...securityTab, ...backupTab, ...variablesTab, { id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> },
       { id: "api", label: "API", render: () => <ApiPanel user={user} dialogs={dialogs} /> }]
-    : [...securityTab, ...backupTab]
+    : [...securityTab, ...backupTab, ...variablesTab]
 
   if (!settings || !store) return null
   const wallpaper = backgroundCss(settings.wallpaper)

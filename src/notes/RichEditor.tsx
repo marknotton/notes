@@ -9,13 +9,15 @@ import type { RichNode } from "../../shared/model"
 import { looksLikeMarkdown, markdownToRich } from "../../shared/markdown"
 import { richToMarkdown } from "../../shared/text"
 import { dashesToRules, isDashLine } from "../../shared/structure"
-import { IconBold, IconBox, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconH3, IconImage, IconInclude, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
+import { IconBold, IconBox, IconBullets, IconCheckbox, IconCode, IconDivider, IconH1, IconH2, IconH3, IconImage, IconInclude, IconVariable, IconItalic, IconLink, IconNumbers, IconQuote, IconStrike, IconUnderline, IconRedo, IconUndo } from "../icons"
 import { openExternal } from "../lib/platform"
 import { safeHref } from "../../shared/links"
 import { BareLinks } from "./bareLinks"
 import { extraExtensions } from "./editorExtensions"
 import { NoteImage } from "./NoteImage"
 import { NoteEmbed } from "./NoteEmbed"
+import { Variable, VariableDialog, VariableHost, useVariableUpkeep, type VariableHostInfo } from "./Variable"
+import { forgetNote } from "../lib/variables/engine"
 import { Box } from "./Box"
 import { embedNode } from "../../shared/embeds"
 import { TEXT_SIZES, TextSize } from "./TextSize"
@@ -41,6 +43,8 @@ interface Props {
   onImages?: (files: File[]) => Promise<{ id: string, name: string }[]>
   /** Asks which notes to include. Without it, notes can't be included from here */
   onIncludeNotes?: () => Promise<{ id: string, title: string }[]>
+  /** The note's id, so variables can be added and kept fresh. Without it, variables show but can't be made here */
+  variables?: VariableHostInfo
 }
 
 /** Enter on a line that is only dashes turns it into a divider */
@@ -58,7 +62,7 @@ const DashLine = Extension.create({
   }
 })
 
-export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages, onIncludeNotes, toolbarHost }: Props) {
+export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages, onIncludeNotes, toolbarHost, variables }: Props) {
   const imagesRef = useRef(onImages); imagesRef.current = onImages
   const changing = useRef(false)
   const instance = useRef<Editor | null>(null)
@@ -72,6 +76,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
       TaskList,
       NoteImage,
       NoteEmbed,
+      Variable,
       Box,
       TextSize,
       BareLinks,
@@ -117,6 +122,11 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
 
   useEffect(() => { instance.current = editor; editorRef?.(editor) }, [editor, editorRef])
 
+  // Web and script variables refresh while the note is open. An encrypted note's answers stay out of this device's storage
+  useVariableUpkeep(editor, variables)
+  useEffect(() => { if (variables && !variables.persist) forgetNote(variables.noteId) }, [variables])
+  const [addingVariable, setAddingVariable] = useState(false)
+
   /** Saves the pictures with the note, then puts them in the text where the caret is */
   const place = async (files: File[]) => {
     const added = await imagesRef.current?.(files)
@@ -159,10 +169,16 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
     )
   }
   return (
+    <VariableHost.Provider value={variables ?? null}>
     <div className={`rich-editor${compact ? " rich-editor--compact" : ""}`}>
       <EditorContent editor={editor} />
-      {!compact && inBar(<Toolbar editor={editor} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} onPicture={onImages ? (files) => void place(files) : undefined} onInclude={onIncludeNotes ? () => void include() : undefined} />)}
+      {addingVariable && variables && (
+        <VariableDialog editor={editor} host={variables} onClose={() => { setAddingVariable(false); setTimeout(() => editor.commands.focus(), 0) }}
+          onInsert={(v) => { editor.chain().focus().insertContent([{ type: "variable", attrs: { ...v } }, { type: "text", text: " " }]).run() }} />
+      )}
+      {!compact && inBar(<Toolbar editor={editor} onVariable={variables ? () => setAddingVariable(true) : undefined} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} onPicture={onImages ? (files) => void place(files) : undefined} onInclude={onIncludeNotes ? () => void include() : undefined} />)}
     </div>
+    </VariableHost.Provider>
   )
 }
 
@@ -175,7 +191,7 @@ function MarkdownBox({ value, onChange }: { value: RichNode | null, onChange: (d
   )
 }
 
-function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude }: { editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void, onPicture?: (files: File[]) => void, onInclude?: () => void }) {
+function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude, onVariable }: { onVariable?: () => void, editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void, onPicture?: (files: File[]) => void, onInclude?: () => void }) {
   const pick = useRef<HTMLInputElement>(null)
   const sizePop = usePopover()
   const s = useEditorState({
@@ -227,6 +243,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude }: { 
       <T label="Divider" onClick={() => chain().setHorizontalRule().run()}><IconDivider /></T>
       {onPicture && <T label="Picture in the text" onClick={() => pick.current?.click()}><IconImage /></T>}
       {onInclude && <T label="Include another note" onClick={onInclude}><IconInclude /></T>}
+      {onVariable && <T label="Variable" onClick={onVariable}><IconVariable /></T>}
       <input ref={pick} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) onPicture?.(f) }} />
       <span className="spacer" />
       <button type="button" className="btn btn--sm btn--ghost rich-toolbar__md" title="Edit as Markdown" onClick={onMarkdown}>Markdown</button>

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<!-- Where variable scripts run. The page is sandboxed by whoever embeds it (no same-origin), and this policy
+     shuts the network: the only way out is the fetch the app hands in, which goes back through the app. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-eval'">
+<title>Variable script</title>
+</head>
+<body>
+<script src="/sandbox.js"></script>
+</body>
+</html>

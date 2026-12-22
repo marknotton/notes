@@ -1,5 +1,6 @@
 import type { Note, RichNode } from "./model"
 import { liveItems } from "./model"
+import { VARIABLE_NODE, variableText, variableToMarkdown } from "./variables"
 
 // ── Rich text → plain text / Markdown ─────────────────────────────────────────
 // Used for search, card previews and the API's text/markdown formats.
@@ -10,6 +11,8 @@ export function richToText(node: RichNode | null | undefined): string {
   const walk = (n: RichNode) => {
     if (n.type === "text") { out.push(n.text ?? ""); return }
     if (n.type === "hardBreak") { out.push("\n"); return }
+    // A variable chip reads as the value it last showed
+    if (n.type === VARIABLE_NODE) { out.push(variableText(n.attrs)); return }
     if (n.type === "taskItem") out.push(n.attrs?.checked ? "☑ " : "☐ ")
     n.content?.forEach(walk)
     if (["paragraph", "heading", "listItem", "taskItem", "blockquote", "codeBlock", "linkCard", "horizontalRule", "noteImage", "noteEmbed"].includes(n.type)) {
@@ -26,6 +29,7 @@ export function richToText(node: RichNode | null | undefined): string {
 function inline(nodes: RichNode[] | undefined): string {
   return (nodes ?? []).map((n) => {
     if (n.type === "hardBreak") return "  \n"
+    if (n.type === VARIABLE_NODE) return variableToMarkdown(n.attrs)
     if (n.type !== "text") return inline(n.content)
     let t = n.text ?? ""
     for (const m of n.marks ?? []) {

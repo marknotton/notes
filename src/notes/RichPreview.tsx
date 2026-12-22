@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useMemo, type ReactNode } from "react"
 import type { Attachment, RichNode } from "../../shared/model"
 import { InlinePicture } from "./NoteImage"
 import { dashesToRules } from "../../shared/structure"
@@ -6,15 +6,23 @@ import { embedRef } from "../../shared/embeds"
 import { safeHref, splitLinks } from "../../shared/links"
 import { openExternal } from "../lib/platform"
 import { EmbedTrail, IncludedNote } from "./NoteEmbed"
+import { VarScope, VarText } from "./Variable"
+import { collectDefs, evaluateAll } from "../../shared/variables"
+import { liveFor, useLiveVersion } from "../lib/variables/engine"
 
 // ── Read-only rich text for cards ─────────────────────────────────────────────
 // Turns Tiptap JSON into plain React elements (text is escaped by React).
 // Stops after `maxBlocks` top-level blocks to keep cards light.
 
-export function RichPreview({ doc: raw, maxBlocks = 12, pictures = [], hostId, exact }: { doc: RichNode | null, maxBlocks?: number, pictures?: Attachment[], hostId?: string, exact?: boolean }) {
+export function RichPreview({ doc: raw, maxBlocks = 12, pictures = [], hostId, exact, varsOf }: { doc: RichNode | null, maxBlocks?: number, pictures?: Attachment[], hostId?: string, exact?: boolean, varsOf?: string }) {
   const doc = dashesToRules(raw) ?? null
+  // Variables read their live answer from this device, else the value saved with the note
+  const noteId = hostId ?? varsOf ?? ""
+  const lv = useLiveVersion()
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const scope = useMemo(() => evaluateAll(collectDefs(doc), liveFor(noteId)), [doc, noteId, lv])
   if (!doc?.content?.length) return null
-  const view = <div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i, pictures, exact))}</div>
+  const view = <VarScope.Provider value={scope}><div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i, pictures, exact))}</div></VarScope.Provider>
   // The note this text belongs to, so a note that includes itself is stopped
   return hostId ? <EmbedTrail.Provider value={[hostId]}>{view}</EmbedTrail.Provider> : view
 }
@@ -58,6 +66,7 @@ export function Linkified({ text }: { text: string }) {
 function inline(nodes: RichNode[] | undefined): ReactNode {
   return (nodes ?? []).map((n, i) => {
     if (n.type === "hardBreak") return <br key={i} />
+    if (n.type === "variable") return <VarText key={i} node={n} />
     if (n.type !== "text") return null
     const marks = n.marks ?? []
     const linkMark = marks.find((m) => m.type === "link")

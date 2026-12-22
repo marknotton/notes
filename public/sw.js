@@ -4,7 +4,7 @@
 // in IndexedDB, not here. Firebase and other origins are never cached.
 
 const CACHE = "notes-v1"
-const SHELL = ["/", "/invite/", "/auth/native/", "/manifest.webmanifest", "/icons/icon-192.png"]
+const SHELL = ["/", "/invite/", "/auth/native/", "/sandbox.html", "/sandbox.js", "/manifest.webmanifest", "/icons/icon-192.png"]
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)))
