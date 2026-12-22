@@ -1,6 +1,7 @@
 import { useRef, useState } from "react"
 import type { Attachment, Note, PictureFit, PictureFrame, PictureShape } from "../../shared/model"
 import { useAttachmentUrl } from "../lib/attachments"
+import { usePictureSource } from "./PictureSource"
 import { SHAPES, ShapeGlyph, pictureVars, pictureView, shapeRatio, usePictureDefaults } from "./pictureOptions"
 
 // ── Frame a picture for its card ──────────────────────────────────────────────
@@ -54,7 +55,6 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
   const [inj, setInj] = useState<Side>({ own: note.pictureShapeInjected != null || note.pictureFitInjected != null || !!att.frameInjected, shape: note.pictureShapeInjected ?? null, fit: note.pictureFitInjected ?? null, frame: att.frameInjected ?? att.frame ?? NONE })
   const [hidden, setHidden] = useState(!!note.pictureHiddenInjected)
   const [busy, setBusy] = useState(false)
-  const pick = useRef<HTMLInputElement>(null)
   const img = useRef<HTMLImageElement>(null)
   const drag = useRef<{ x: number, y: number, fx: number, fy: number } | null>(null)
 
@@ -112,6 +112,8 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
     onView(choices())
     try { await onReplace(att.id, file) } finally { setBusy(false) }
   }
+
+  const source = usePictureSource(replace)
 
   const layer = (cls: string, ref?: React.Ref<HTMLImageElement>) => (
     <div className={`framer__layer ${cls}`} style={pictureVars(att, f, boxW / boxH, fit, match)}>
@@ -198,8 +200,8 @@ export function FrameEditor({ att, note, onDone, onView, onReplace, onCancel }: 
       </div>
 
       <div className="framer__acts">
-        <button className="btn btn--secondary" disabled={busy} onClick={() => pick.current?.click()}>{busy ? "Replacing…" : "Replace picture"}</button>
-        <input ref={pick} type="file" accept="image/*" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ""; if (file) void replace(file) }} />
+        <button className="btn btn--secondary" disabled={busy} onClick={source.pick}>{busy ? "Replacing…" : "Replace picture"}</button>
+        {source.node}
         <span className="spacer" />
         <button className="btn btn--secondary" onClick={onCancel}>Cancel</button>
         <button className="btn btn--primary" disabled={busy} onClick={() => onDone(frames(), choices())}>Use this</button>

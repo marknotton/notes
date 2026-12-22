@@ -24,6 +24,7 @@ import { LinkPreviewCard } from "./LinkPreviewCard"
 import { MAX_LINKS, fetchPreview, isUrl } from "../lib/unfurl"
 import { AttachmentStrip, type Framing } from "./AttachmentStrip"
 import { FrameEditor } from "./FrameEditor"
+import { usePictureSource } from "./PictureSource"
 import { editorHooks } from "./editorHooks"
 import { addImages } from "../lib/attachments"
 import { InlinePictures } from "./NoteImage"
@@ -265,7 +266,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
   })
 
   // Pictures: shrunk and saved on this device at once, uploaded once the note syncs
-  const fileInput = useRef<HTMLInputElement>(null)
+  const source = usePictureSource((f) => setFeatured(f))
   // A card has one featured picture; any others go inside the text
   const setFeatured = async (file: File) => {
     const { added, skipped } = await addImages(store, note.id, [file])
@@ -435,7 +436,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           if (isUrl(text)) setDraft((d) => (d.links.some((l) => l.url === text) || d.links.length >= MAX_LINKS ? d : { ...d, links: [...d.links, { url: text }] }))
         }}
         >
-        <input ref={fileInput} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void setFeatured(f) }} />
+        {source.node}
 
         {draft.conflictOf && (
           <div className="banner editor__banner"><IconAlert /> <span>This is a conflict copy: the text couldn't be merged automatically. Compare it with the original, keep what you need, then delete this copy.</span></div>
@@ -509,7 +510,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             )}
             {draft.sensitivity !== "encrypted" && (
               <button className="btn btn--icon" aria-label={featured ? "Card picture" : "Add a card picture"} title={featured ? "Card picture" : "Add a card picture"} aria-haspopup={featured ? "menu" : undefined}
-                onClick={(e) => { if (featured) picturePop.open(e.currentTarget); else fileInput.current?.click() }}><IconImage /></button>
+                onClick={(e) => { if (featured) picturePop.open(e.currentTarget); else source.pick() }}><IconImage /></button>
             )}
             {onShare && <button className="btn btn--icon" aria-label="Share and groups" title="Share and groups" onClick={() => onShare(draft)}><IconUsers /></button>}
             {draft.sensitivity !== "locked" && !draft.card && <button className="btn btn--icon" aria-label="Add bank card details" title="Add bank card details" onClick={addCard}><IconCard /></button>}
@@ -534,7 +535,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         <Popover anchor={picturePop.anchor} onClose={picturePop.close}>
           <>
             {framingTools && <button className="menu__item" role="menuitem" onClick={() => { picturePop.close(); setStyling(true) }}><IconPencil /> Style picture</button>}
-            <button className="menu__item" role="menuitem" onClick={() => { picturePop.close(); fileInput.current?.click() }}><IconImage /> Change picture</button>
+            <button className="menu__item" role="menuitem" onClick={() => { picturePop.close(); source.pick() }}><IconImage /> Change picture</button>
             <button className="menu__item menu__item--danger" role="menuitem" onClick={() => { picturePop.close(); void removePicture(featured.id) }}><IconTrash /> Delete picture</button>
           </>
         </Popover>
@@ -566,7 +567,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             share: onShare && draft.sensitivity !== "encrypted" ? () => { setShowSettings(false); onShare(draftRef.current) } : undefined,
             sensitivity: onSensitivity ? () => { setShowSettings(false); onSensitivity(draftRef.current, set) } : undefined,
             addLink: editorHooks.addLink ? () => { setShowSettings(false); editorHooks.addLink?.(draftRef.current, set, dialogs) } : undefined,
-            pictureAdd: () => fileInput.current?.click(),
+            pictureAdd: () => source.pick(),
             pictureRemove: async () => { if (await dialogs.confirm({ title: "Remove the card picture?", body: "It will be taken off the note.", confirmLabel: "Remove", danger: true })) set({ attachments: draftRef.current.attachments.filter((a) => a.inline) }) },
             toggleCard: async (on) => {
               if (on) { addCard(); return }
