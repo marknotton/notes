@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { BLANK_VARIABLE, collectDefs, globalDefs, mergeGlobals, sanitiseGlobals, evalFormula, evaluateAll, findLoop, isDue, networkFingerprint, pickPath, readAnswer, refreshOrder, type VariableDef } from "./variables"
+import { BLANK_VARIABLE, collectDefs, globalDefs, mergeGlobals, sanitiseGlobals, variableUsage, evalFormula, evaluateAll, findLoop, isDue, networkFingerprint, pickPath, readAnswer, refreshOrder, type VariableDef } from "./variables"
 import { markdownToRich } from "./markdown"
 import { richToMarkdown, richToText } from "./text"
 import type { RichNode } from "./model"
@@ -154,5 +154,20 @@ describe("offline fallbacks", () => {
     const out = evaluateAll(map(miles, def("km", { kind: "formula", expr: "{millage} * 2" })), { millage: { value: "4541", at: 1, error: "Couldn't reach it" } })
     expect(out.get("km")?.text).toBe("9082")
     expect(out.get("km")?.error).toContain("millage is offline")
+  })
+})
+
+describe("variable usage", () => {
+  const body = (...ds: VariableDef[]): RichNode => ({ type: "doc", content: [{ type: "paragraph", content: ds.map(chip) }] })
+  it("lists what notes define and which globals they use", () => {
+    const g = map(def("millage", { expr: "1" }))
+    const u = variableUsage([
+      { id: "a", body: body(def("miles", { kind: "formula", expr: "{millage} * 2" })) },
+      { id: "b", body: body(def("millage", { kind: "ref" })) },
+      { id: "c", body: body(def("own", { expr: "x" })) },
+      { id: "d", body: null }
+    ], g)
+    expect(u.perNote.map((p) => [p.id, p.defines, p.usesGlobal])).toEqual([["a", ["miles"], ["millage"]], ["b", [], ["millage"]], ["c", ["own"], []]])
+    expect(u.byGlobal.get("millage")).toEqual(["a", "b"])
   })
 })

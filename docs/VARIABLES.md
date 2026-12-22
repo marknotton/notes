@@ -18,6 +18,7 @@ A variable used again elsewhere in the note is a *reuse* chip: pick it in the di
 **Settings → Variables → Global variables** is a library that belongs to you, not to a note. Add the same kinds (text, formula, web request, script). A global works by name in any note: `{millage}` in a formula, or a chip made with "use one that's already in this note, or in your global variables". Deleting a note, or a chip, never breaks it.
 
 - **Make global:** open any variable in a note and press it to copy the definition into the library. The chip becomes a plain reuse of the global, so other chips and formulas keep working. It's blocked if the name is already global, or if it reads variables that only exist in the note (make those global first, since globals never see a note's own).
+- Settings → Variables also lists **every note that has variables**: what each defines itself and which globals it uses, with a click to open the note. Each global shows the notes using it. Encrypted notes can't be listed (their text is sealed).
 - A variable inside a note with the same name wins over the global.
 - A global can only read other globals and secrets, never a note's own variables, so a note can't change what a global asks for by reusing its name. A note's formula may use both.
 - The name can't be changed once saved (remove it and add it again).

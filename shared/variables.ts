@@ -532,3 +532,34 @@ export function mergeGlobals(a: GlobalVars, b: GlobalVars): GlobalVars {
 export function globalDefs(g: GlobalVars): Map<string, VariableDef> {
   return new Map(Object.entries(g).filter(([, e]) => !e.deleted).map(([k, e]) => [k, e.def]))
 }
+
+// ── Where variables are used ──
+
+export interface NoteVariables {
+  id: string
+  /** Names this note defines itself (its own chips, not reuses of another) */
+  defines: string[]
+  /** Global variables it reads, by their library name */
+  usesGlobal: string[]
+}
+
+/** For Settings: which notes define variables of their own and which use the global library. Notes without either are left out */
+export function variableUsage(notes: { id: string, body: RichNode | null }[], globals: Map<string, VariableDef>): { perNote: NoteVariables[], byGlobal: Map<string, string[]> } {
+  const perNote: NoteVariables[] = []
+  const byGlobal = new Map<string, string[]>()
+  for (const n of notes) {
+    const nodes = variableNodes(n.body)
+    if (!nodes.length) continue
+    const local = collectDefs(n.body)
+    const used = new Set<string>()
+    for (const node of nodes) {
+      const d = toDef(node.attrs)
+      if (d.kind === "ref") used.add(nameKey(d.name))
+    }
+    for (const d of local.values()) for (const dep of depsOf(d)) used.add(dep)
+    const usesGlobal = [...used].filter((k) => !local.has(k) && globals.has(k)).map((k) => globals.get(k)!.name)
+    for (const g of usesGlobal) byGlobal.set(nameKey(g), [...(byGlobal.get(nameKey(g)) ?? []), n.id])
+    if (local.size || usesGlobal.length) perNote.push({ id: n.id, defines: [...local.values()].map((d) => d.name), usesGlobal })
+  }
+  return { perNote, byGlobal }
+}

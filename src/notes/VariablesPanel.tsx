@@ -1,7 +1,9 @@
 import { useState, useSyncExternalStore } from "react"
 import type { useDialogs } from "../components/Dialogs"
 import { IconPlus, IconTrash } from "../icons"
-import { toDef, isNetwork, nameKey, type VariableDef } from "../../shared/variables"
+import { toDef, isNetwork, nameKey, variableUsage, type VariableDef } from "../../shared/variables"
+import type { Note } from "../../shared/model"
+import type { NoteStore } from "../lib/store/noteStore"
 import { VariableDialog } from "./Variable"
 import { evaluateNote, liveFor, refreshNote, useLiveVersion } from "../lib/variables/engine"
 import { GLOBAL_ID, getGlobalDefs, getGlobalList, globalDoc, removeGlobal, setGlobal } from "../lib/variables/library"
@@ -12,7 +14,10 @@ import { SECRET_NAME, deleteSecret, secretNames, secretsVersion, setSecret, subs
 // Secrets that web variables can send, like a Home Assistant token. They stay on
 // this device: never in notes, backups, exports or sync.
 
-export function VariablesPanel({ dialogs }: { dialogs: ReturnType<typeof useDialogs> }) {
+const noteName = (n: Note) => n.title.trim() || n.bodyText.trim().slice(0, 40) || "Untitled note"
+
+export function VariablesPanel({ dialogs, store, onOpenNote }: { dialogs: ReturnType<typeof useDialogs>, store: NoteStore | null, onOpenNote: (note: Note) => void }) {
+  const all = useSyncExternalStore(store ? store.subscribe : noSubscribe, store ? store.getSnapshot : noSnapshot)
   useSyncExternalStore(subscribeSecrets, secretsVersion)
   useSyncExternalStore(subscribeTrust, trustVersion)
   useLiveVersion()
@@ -23,6 +28,11 @@ export function VariablesPanel({ dialogs }: { dialogs: ReturnType<typeof useDial
   const trusted = isTrusted(GLOBAL_ID, defs)
   const hasNetwork = globals.some((g) => isNetwork(g.kind))
   const host = { noteId: GLOBAL_ID, persist: true }
+  // Encrypted notes keep their text sealed, so they can't be listed here
+  const notes = new Map(all.filter((n) => !n.trashedAt && n.sensitivity !== "encrypted").map((n) => [n.id, n]))
+  const usage = variableUsage([...notes.values()], defs)
+  const openers = (ids: string[]) => ids.map((id) => notes.get(id)).filter((n): n is Note => !!n)
+  const NoteLink = ({ note }: { note: Note }) => <button type="button" className="btn btn--ghost btn--sm" onClick={() => onOpenNote(note)}>{noteName(note)}</button>
   const removeGlobalVar = async (n: string) => {
     if (await dialogs.confirm({ title: `Remove “${n}”?`, body: "Notes that use it will show it as missing until you add it again.", confirmLabel: "Remove", danger: true })) removeGlobal(n)
   }
@@ -49,11 +59,12 @@ export function VariablesPanel({ dialogs }: { dialogs: ReturnType<typeof useDial
           const idle = isNetwork(g.kind) && !trusted
           const text = c?.error && c.value === undefined ? c.error : (c?.text ?? g.value) || "Nothing yet"
           return (
-            <div key={g.name} className="secretlist__row">
+            <div key={g.name} className="secretlist__row" style={{ flexWrap: "wrap" }}>
               <button type="button" className="btn btn--ghost btn--sm" style={{ flex: 1, justifyContent: "flex-start", textAlign: "left" }} onClick={() => setEditing(g)}>
                 <code>{`{${g.name}}`}</code>&nbsp;<span className="text-3">· {g.kind === "http" ? "web request" : g.kind === "value" ? "text" : g.kind} · </span>{text}{idle ? <span className="text-3"> · not run on this device yet</span> : l?.error ? <span className="text-3"> · {l.error}</span> : null}
               </button>
               <button type="button" className="btn btn--icon btn--sm" aria-label={`Remove ${g.name}`} onClick={() => void removeGlobalVar(g.name)}><IconTrash /></button>
+              {(() => { const used = openers(usage.byGlobal.get(nameKey(g.name)) ?? []); return used.length ? <div className="text-3" style={{ flexBasis: "100%" }}>Used in {used.slice(0, 6).map((n) => <NoteLink key={n.id} note={n} />)}{used.length > 6 ? ` and ${used.length - 6} more` : ""}</div> : null })()}
             </div>
           )
         })}
@@ -62,6 +73,22 @@ export function VariablesPanel({ dialogs }: { dialogs: ReturnType<typeof useDial
       <div className="row">
         <button type="button" className="btn btn--secondary" onClick={() => setEditing("new")}><IconPlus /> Add a global variable</button>
         {hasNetwork && !trusted && <button type="button" className="btn btn--secondary" title="Look over the list first. Variables from your account or a backup don't run until you do" onClick={() => { trust(GLOBAL_ID, defs); void refreshNote({ noteId: GLOBAL_ID, doc: globalDoc(), persist: true, force: true, trusted: true }) }}>Run web and script variables</button>}
+      </div>
+      <div>
+        <h3>Variables in your notes</h3>
+        <p className="text-3">Every note that has its own variables or uses a global one. Click a note to open it.</p>
+      </div>
+      <div className="secretlist">
+        {usage.perNote.map((p) => { const n = notes.get(p.id); return n ? (
+          <div key={p.id} className="secretlist__row" style={{ flexWrap: "wrap" }}>
+            <NoteLink note={n} />
+            <span className="text-3" style={{ flex: 1 }}>
+              {p.defines.length ? <>its own: {p.defines.map((d) => <code key={d}>{`{${d}}`} </code>)}</> : null}
+              {p.defines.length && p.usesGlobal.length ? " · " : null}
+              {p.usesGlobal.length ? <>global: {p.usesGlobal.map((d) => <code key={d}>{`{${d}}`} </code>)}</> : null}
+            </span>
+          </div>) : null })}
+        {!usage.perNote.length && <p className="text-3">No note uses a variable yet.</p>}
       </div>
       {editing && (
         <VariableDialog host={host} existing={editing === "new" ? undefined : toDef(editing as unknown as Record<string, unknown>)} onClose={() => setEditing(null)}
@@ -96,3 +123,7 @@ export function VariablesPanel({ dialogs }: { dialogs: ReturnType<typeof useDial
     </section>
   )
 }
+
+const noSubscribe = () => () => {}
+const noNotes: Note[] = []
+const noSnapshot = () => noNotes
