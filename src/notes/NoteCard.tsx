@@ -8,6 +8,7 @@ import { formatWhen, formatEdited } from "./format"
 import { nextReminder } from "./view"
 import { LinkPreviewCard } from "./LinkPreviewCard"
 import { AttachmentStrip } from "./AttachmentStrip"
+import { Tooltip } from "../components/Tooltip"
 
 // ── A note on the board ───────────────────────────────────────────────────────
 
@@ -63,9 +64,9 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
     >
       <button className="card__select" aria-label={selected ? "Deselect" : "Select"} aria-pressed={selected} onClick={stop(() => actions.select(n, true))}><IconCheck /></button>
       {!inBin && (
-        <button className={`btn btn--icon btn--sm card__pin${n.pinned ? " is-on" : ""}`} aria-label={n.pinned ? "Unpin" : "Pin"} title={n.pinned ? "Unpin" : "Pin"} onClick={stop(() => actions.pin(n))}>
+        <Tooltip label={n.pinned ? "Unpin" : "Pin"}><button className={`btn btn--icon btn--sm card__pin${n.pinned ? " is-on" : ""}`} aria-label={n.pinned ? "Unpin" : "Pin"} onClick={stop(() => actions.pin(n))}>
           <IconPin filled={n.pinned} />
-        </button>
+        </button></Tooltip>
       )}
 
       {!hidden && n.card && <WalletCard card={n.card} title={n.title} />}
@@ -118,15 +119,15 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
         <div className="card__actions">
           {inBin ? (
             <>
-              <button className="btn btn--icon btn--sm" aria-label="Restore" title="Restore" onClick={stop(() => actions.restore(n))}><IconRestore /></button>
-              <button className="btn btn--icon btn--sm" aria-label="Delete for good" title="Delete for good" onClick={stop(() => actions.purge(n))}><IconTrash /></button>
+              <Tooltip label="Restore"><button className="btn btn--icon btn--sm" aria-label="Restore" onClick={stop(() => actions.restore(n))}><IconRestore /></button></Tooltip>
+              <Tooltip label="Delete for good"><button className="btn btn--icon btn--sm" aria-label="Delete for good" onClick={stop(() => actions.purge(n))}><IconTrash /></button></Tooltip>
             </>
           ) : (
             <>
-              {!hidden && <button className="btn btn--icon btn--sm" aria-label="Copy text" title="Copy text" onClick={stop(() => actions.copy(n))}><IconCopy /></button>}
-              <button className="btn btn--icon btn--sm" aria-label="Colour" title="Colour and background" onClick={(e) => { e.stopPropagation(); actions.colour(n, e.currentTarget) }}><IconPalette /></button>
-              <button className="btn btn--icon btn--sm" aria-label={n.archived ? "Restore from archive" : "Archive"} title={n.archived ? "Restore from archive" : "Archive"} onClick={stop(() => actions.archive(n))}>{n.archived ? <IconUnarchive /> : <IconArchive />}</button>
-              <button className="btn btn--icon btn--sm" aria-label="Move to bin" title="Move to bin" onClick={stop(() => actions.trash(n))}><IconTrash /></button>
+              {!hidden && <Tooltip label="Copy text"><button className="btn btn--icon btn--sm" aria-label="Copy text" onClick={stop(() => actions.copy(n))}><IconCopy /></button></Tooltip>}
+              <Tooltip label="Colour and background"><button className="btn btn--icon btn--sm" aria-label="Colour" onClick={(e) => { e.stopPropagation(); actions.colour(n, e.currentTarget) }}><IconPalette /></button></Tooltip>
+              <Tooltip label={n.archived ? "Restore from archive" : "Archive"}><button className="btn btn--icon btn--sm" aria-label={n.archived ? "Restore from archive" : "Archive"} onClick={stop(() => actions.archive(n))}>{n.archived ? <IconUnarchive /> : <IconArchive />}</button></Tooltip>
+              <Tooltip label="Move to bin"><button className="btn btn--icon btn--sm" aria-label="Move to bin" onClick={stop(() => actions.trash(n))}><IconTrash /></button></Tooltip>
             </>
           )}
         </div>
