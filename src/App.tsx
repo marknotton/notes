@@ -169,6 +169,7 @@ export default function App() {
     ? [{ id: "backup", label: "Backup and restore", render: () => <BackupPanel store={store} vault={vault} signedIn={!!user} groups={groups.map((g) => ({ id: g.id, name: g.name }))} settings={settings} update={update} dialogs={dialogs} /> }]
     : []
   const footerTab: SettingsTab[] = store ? [{ id: "footer", label: "Note footer", render: () => <FooterPanel store={store} /> }] : []
+  const variablesTab: SettingsTab[] = [{ id: "variables", label: "Variables", render: () => <VariablesPanel dialogs={dialogs} store={store} onOpenNote={(note) => { setShowSettings(false); setOpenRequest({ note, isNew: false }) }} /> }]
   const extraTabs: SettingsTab[] = user
     ? [...footerTab, ...securityTab, ...backupTab, ...variablesTab, { id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> },
       { id: "api", label: "API", render: () => <ApiPanel user={user} dialogs={dialogs} /> }]
