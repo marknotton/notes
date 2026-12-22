@@ -28,8 +28,8 @@ Firebase's project is also a normal Google Cloud project, so everything is at <h
    - While the app is in **Testing**, only listed test users can grant the scope. Add `mark@marknotton.uk` (and anyone else who should try it) under Test users. Fine for just you.
    - To let anyone use it, choose **Publish app**. If Google marks this scope as sensitive, people will see an "unverified app" warning until you submit it for verification (privacy policy URL, a short demo video, homepage `https://notes.marknotton.uk`, authorised domain `marknotton.uk`). Verification takes days to weeks, so start in Testing.
 4. **Check the web client.** APIs & Services › Credentials › the "Web client (auto created by Google Service)" used by Firebase:
-   - Authorised JavaScript origins: `https://notes.marknotton.uk`, `https://notes-16f97.firebaseapp.com`, and `http://localhost:5173` (or whichever port Vite uses) for testing.
-   - Authorised redirect URIs: `https://notes-16f97.firebaseapp.com/__/auth/handler`.
+   - Authorised JavaScript origins: `https://notes.marknotton.uk`, `https://auth.marknotton.uk` (the custom auth domain, if `VITE_FIREBASE_AUTH_DOMAIN` is set to it), `https://notes-16f97.firebaseapp.com`, and `http://localhost:5173` (or whichever port Vite uses) for testing.
+   - Authorised redirect URIs: `https://auth.marknotton.uk/__/auth/handler` (plus the `firebaseapp.com` one while it's still in use). Only the web build uses the auth domain: desktop and Android sign in through `notes.marknotton.uk/auth/native/`.
    These are usually already right because Google sign-in works today.
 5. **Check Firebase's allowed domains.** Firebase console › Authentication › Settings › Authorised domains should list `notes.marknotton.uk` and `localhost`.
 6. **Try it.** Open the web app signed in with Google, open a note, press the picture button, choose Google Photos, accept Google's permission window, press "Open Google Photos", pick one picture.
