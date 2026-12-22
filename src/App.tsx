@@ -34,6 +34,7 @@ import { Vault } from "./lib/crypto/vault"
 import { addImages } from "./lib/attachments"
 import { SecurityPanel } from "./security/SecurityPanel"
 import { BackupPanel } from "./backup/BackupPanel"
+import { FooterPanel } from "./notes/FooterPanel"
 import { SensitivityDialog, UnlockDialog } from "./security/SecurityDialogs"
 import { useVaultVersion } from "./security/useVault"
 import { IconGear, IconLock } from "./icons"
@@ -165,11 +166,12 @@ export default function App() {
   const backupTab: SettingsTab[] = store && settings
     ? [{ id: "backup", label: "Backup and restore", render: () => <BackupPanel store={store} vault={vault} signedIn={!!user} groups={groups.map((g) => ({ id: g.id, name: g.name }))} settings={settings} update={update} dialogs={dialogs} /> }]
     : []
+  const footerTab: SettingsTab[] = store ? [{ id: "footer", label: "Note footer", render: () => <FooterPanel store={store} /> }] : []
   const variablesTab: SettingsTab[] = [{ id: "variables", label: "Variables", render: () => <VariablesPanel dialogs={dialogs} /> }]
   const extraTabs: SettingsTab[] = user
-    ? [...securityTab, ...backupTab, ...variablesTab, { id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> },
+    ? [...footerTab, ...securityTab, ...backupTab, ...variablesTab, { id: "account", label: "Account", render: () => <AccountPanel user={user} dialogs={dialogs} onSignOut={() => { setShowSettings(false); void signOutHere() }} onDeleted={() => void forget()} /> },
       { id: "api", label: "API", render: () => <ApiPanel user={user} dialogs={dialogs} /> }]
-    : [...securityTab, ...backupTab, ...variablesTab]
+    : [...footerTab, ...securityTab, ...backupTab, ...variablesTab]
 
   if (!settings || !store) return null
   const wallpaper = backgroundCss(settings.wallpaper)

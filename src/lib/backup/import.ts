@@ -81,6 +81,7 @@ export interface Preview {
   hasSettings: boolean
   /** Labels that have their own look (colour, icon, background) in the file */
   labelLooks: number
+  footerLayout: boolean
 }
 
 export interface ImportContext {
@@ -105,7 +106,8 @@ export async function previewImport(o: OpenedBackup, mode: ImportMode, ctx: Impo
     readable: o.file.notes.filter((r) => r.exportedDecrypted).length,
     pictures: o.file.blobs.length, picturesMissing: o.missingPictures.size,
     hasSettings: !!o.file.settings && typeof o.file.settings === "object",
-    labelLooks: Object.keys(((o.file.extensions.labelStyles as { styles?: object } | undefined)?.styles) ?? {}).length
+    labelLooks: Object.keys(((o.file.extensions.labelStyles as { styles?: object } | undefined)?.styles) ?? {}).length,
+    footerLayout: !!o.file.extensions.footer
   }
 }
 

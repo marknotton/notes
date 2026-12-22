@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
 import { contentDiffers, same } from "../../shared/merge"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { repairRawMarkdown } from "../../shared/markdown"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
-import { IconArchive, IconCard, IconBell, IconEyeOff, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash, IconLock, IconCamera } from "../icons"
+import { IconArchive, IconCard, IconBell, IconEyeOff, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash, IconLock, IconCamera, IconInclude, IconShare, IconCopy } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { useMediaQuery } from "../hooks/useMediaQuery"
@@ -32,6 +32,7 @@ import { CardPanel } from "./CardPanel"
 import { NoteSettings } from "./NoteSettings"
 import { noteLink, noteLinkPath, noteReference } from "../lib/noteLink"
 import { Outline } from "./Outline"
+import { footerStoreFor } from "../lib/footerStore"
 import { EmbedOpen, EmbedTrail, NotePicker } from "./NoteEmbed"
 import { embedNode, expandNote, includedIds, outlineOn } from "../../shared/embeds"
 
@@ -74,6 +75,7 @@ interface Props {
 let skipPop = false
 
 export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, onRelock, groupNames, onOpenNote }: Props) {
+  const footerStore = footerStoreFor(store)
   const [original, setOriginal] = useState(note)
   const [draft, setDraft] = useState(note)
   const [toolbarHost, setToolbarHost] = useState<HTMLElement | null>(null)
@@ -422,6 +424,31 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
       </div>
   ) : null
 
+  // Every footer button. Which ones show, and in what order, is the person's own choice (Settings › Note footer).
+  // A button that doesn't apply to this note right now (no labels yet, an encrypted note's picture) is null
+  const footer = useSyncExternalStore(footerStore.subscribe, footerStore.getSnapshot)
+  const btn = (label: string, icon: ReactNode, onClick: (e: React.MouseEvent<HTMLButtonElement>) => void, extra: { title?: string, on?: boolean, popup?: boolean } = {}) => (
+    <button className={`btn btn--icon${extra.on ? " is-on" : ""}`} aria-label={label} title={extra.title ?? label} aria-pressed={extra.on === undefined ? undefined : extra.on} aria-haspopup={extra.popup ? "menu" : undefined} onClick={onClick}>{icon}</button>
+  )
+  const tools: Record<string, ReactNode> = {
+    reminder: btn("Reminder", <IconBell />, async () => { const t = await pickReminder(draft.reminderAt); if (t !== undefined) set({ reminderAt: t }) }),
+    colour: btn("Colour and background", <IconPalette />, (e) => colourPop.open(e.currentTarget)),
+    labels: btn("Labels", <IconLabel />, (e) => labelPop.open(e.currentTarget)),
+    labelOnly: draft.labels.length > 0 ? btn("Only show in its labels", <IconEyeOff />, () => set({ labelOnly: !draft.labelOnly }), { on: !!draft.labelOnly, title: draft.labelOnly ? "Only shown under its labels. Click to show on the main board too" : "Hide from the main Notes board" }) : null,
+    picture: draft.sensitivity !== "encrypted" ? btn(featured ? "Card picture" : "Add a card picture", <IconImage />, (e) => { if (featured) picturePop.open(e.currentTarget); else source.pick() }, { popup: !!featured }) : null,
+    share: onShare ? btn("Share and groups", <IconUsers />, () => onShare(draft)) : null,
+    card: draft.sensitivity !== "locked" && !draft.card ? btn("Add bank card details", <IconCard />, addCard) : null,
+    link: editorHooks.addLink ? btn("Add a link preview", <IconLink />, () => editorHooks.addLink?.(draft, set, dialogs)) : null,
+    type: btn(draft.type === "checklist" ? "Switch to text" : "Switch to checklist", draft.type === "checklist" ? <IconText /> : <IconList />, draft.type === "checklist" ? toText : toChecklist),
+    archive: btn(draft.archived ? "Restore from archive" : "Archive", draft.archived ? <IconUnarchive /> : <IconArchive />, () => set({ archived: !draft.archived })),
+    image: btn("Save as image", <IconCamera />, () => void makeImage("send")),
+    settings: btn("Note settings", <IconGear />, () => setShowSettings(true)),
+    pin: btn(draft.pinned ? "Unpin" : "Pin", <IconPin filled={draft.pinned} />, () => set({ pinned: !draft.pinned }), { on: draft.pinned, title: draft.pinned ? "Unpin (⇧⌘P)" : "Pin (⇧⌘P)" }),
+    include: draft.type === "text" ? btn("Include notes", <IconInclude />, () => void includeAtEnd()) : null,
+    copyLink: btn("Copy link to this note", <IconShare />, () => void copyText(noteLink(draft.id)).then(() => toast("Link copied"))),
+    copyText: btn("Copy text", <IconCopy />, () => void copyText(noteToClipboard(expandNote(draft, store.get.bind(store)))).then(() => toast("Copied")))
+  }
+
   return (
     <InlinePictures.Provider value={draft.attachments}>
     <EmbedTrail.Provider value={[draft.id]}>
@@ -502,23 +529,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
 
         <div className="editor__bar">
           <div className="editor__tools">
-            <button className="btn btn--icon" aria-label="Reminder" title="Reminder" onClick={async () => { const t = await pickReminder(draft.reminderAt); if (t !== undefined) set({ reminderAt: t }) }}><IconBell /></button>
-            <button className="btn btn--icon" aria-label="Colour and background" title="Colour and background" onClick={(e) => colourPop.open(e.currentTarget)}><IconPalette /></button>
-            <button className="btn btn--icon" aria-label="Labels" title="Labels" onClick={(e) => labelPop.open(e.currentTarget)}><IconLabel /></button>
-            {draft.labels.length > 0 && (
-              <button className={`btn btn--icon${draft.labelOnly ? " is-on" : ""}`} aria-pressed={!!draft.labelOnly} aria-label="Only show in its labels" title={draft.labelOnly ? "Only shown under its labels. Click to show on the main board too" : "Hide from the main Notes board"} onClick={() => set({ labelOnly: !draft.labelOnly })}><IconEyeOff /></button>
-            )}
-            {draft.sensitivity !== "encrypted" && (
-              <button className="btn btn--icon" aria-label={featured ? "Card picture" : "Add a card picture"} title={featured ? "Card picture" : "Add a card picture"} aria-haspopup={featured ? "menu" : undefined}
-                onClick={(e) => { if (featured) picturePop.open(e.currentTarget); else source.pick() }}><IconImage /></button>
-            )}
-            {onShare && <button className="btn btn--icon" aria-label="Share and groups" title="Share and groups" onClick={() => onShare(draft)}><IconUsers /></button>}
-            {draft.sensitivity !== "locked" && !draft.card && <button className="btn btn--icon" aria-label="Add bank card details" title="Add bank card details" onClick={addCard}><IconCard /></button>}
-            {editorHooks.addLink && <button className="btn btn--icon" aria-label="Add a link preview" title="Add a link preview" onClick={() => editorHooks.addLink?.(draft, set, dialogs)}><IconLink /></button>}
-            <button className="btn btn--icon" aria-label={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} title={draft.type === "checklist" ? "Switch to text" : "Switch to checklist"} onClick={draft.type === "checklist" ? toText : toChecklist}>{draft.type === "checklist" ? <IconText /> : <IconList />}</button>
-            <button className="btn btn--icon" aria-label={draft.archived ? "Restore from archive" : "Archive"} title={draft.archived ? "Restore from archive" : "Archive"} onClick={() => set({ archived: !draft.archived })}>{draft.archived ? <IconUnarchive /> : <IconArchive />}</button>
-            <button className="btn btn--icon" aria-label="Save as image" title="Save as image" onClick={() => void makeImage("send")}><IconCamera /></button>
-            <button className="btn btn--icon" aria-label="Note settings" title="Note settings" onClick={() => setShowSettings(true)}><IconGear /></button>
+            {footer.shown.map((id) => <Fragment key={id}>{tools[id]}</Fragment>)}
           </div>
           <span className={`editor__status${state === "error" ? " is-error" : dirty ? " is-dirty" : ""}`} aria-live="polite" title={persisted.current ? formatEdited(draft.updatedAt) : undefined}>
             {dirty && <span className="dot" />} {statusText}

@@ -15,6 +15,7 @@ import { createBackup } from "./export"
 import { isProtected, protect, unprotect, WrongPassword } from "./container"
 import { readZip, writeZip, bytesOf } from "./zip"
 import "./labelStyles"
+import "./footer"
 
 // jsdom's Blob can't be read as bytes; real browsers and Node can
 globalThis.Blob = NodeBlob as unknown as typeof Blob
@@ -407,5 +408,22 @@ describe("encrypted notes", () => {
     const r2 = await applyImport({ store: await fresh(), vault, opened, mode: "copies", includeSettings: false })
     expect(r2.copies).toBe(0)
     expect(r2.problems[0].message).toMatch(/Unlock/)
+  })
+})
+
+describe("note footer layout", () => {
+  it("travels in the backup and the newer arrangement wins", async () => {
+    const src = await fresh()
+    await src.setMeta("footerLayout", { at: 50, shown: ["settings", "labels"], hidden: ["pin"] })
+    const out = await createBackup({ store: src, vault: null, groups: [], settings: null, readable: false })
+    const dest = await fresh("u2")
+    const opened = await openBackup(out.blob)
+    expect((await previewImport(opened, "merge", { store: dest, vault: null })).footerLayout).toBe(true)
+    await applyImport({ store: dest, vault: null, opened, mode: "merge", includeSettings: false })
+    expect(await dest.getMeta("footerLayout")).toMatchObject({ at: 50, shown: expect.arrayContaining(["settings", "labels"]) })
+    const newer = await fresh("u3")
+    await newer.setMeta("footerLayout", { at: 99, shown: ["settings"], hidden: [] })
+    await applyImport({ store: newer, vault: null, opened, mode: "merge", includeSettings: false })
+    expect((await newer.getMeta<{ at: number }>("footerLayout"))?.at).toBe(99)
   })
 })
