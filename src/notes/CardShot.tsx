@@ -53,7 +53,7 @@ export function CardShot({ note: n, onReady }: { note: Note, onReady: (el: HTMLE
               </div>
             </EmbedTrail.Provider>
           )}
-          {n.links.map((l) => <LinkPreviewCard key={l.url} link={l} compact />)}
+          {n.links.filter((l) => l.title || l.description || l.image).map((l) => <LinkPreviewCard key={l.url} link={l} compact />)}
           {n.labels.length > 0 && <div className="card__meta">{n.labels.map((l) => <span key={l} className="pill">{l}</span>)}</div>}
         </article>
       </EmbedOpen.Provider>

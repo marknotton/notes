@@ -461,6 +461,8 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
         style={{ ...colourStyle(draft.colour), backgroundImage: bg.backgroundImage, backgroundSize: bg.backgroundSize }}
         onPaste={(e) => {
           if ([...e.clipboardData.files].some((f) => f.type.startsWith("image/"))) return
+          // Pastes inside other dialogs (variable settings, pickers) bubble up through React portals: they're not note text
+          if ((e.target as HTMLElement).closest?.("[role=dialog]") !== e.currentTarget) return
           // A pasted link also gets a preview card (the text is pasted as usual)
           const text = e.clipboardData.getData("text/plain").trim()
           if (isUrl(text)) setDraft((d) => (d.links.some((l) => l.url === text) || d.links.length >= MAX_LINKS ? d : { ...d, links: [...d.links, { url: text }] }))

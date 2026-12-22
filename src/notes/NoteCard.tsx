@@ -97,7 +97,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
         <RichPreview doc={n.body} pictures={n.attachments} hostId={n.id} />
       )}
 
-      {!hidden && n.links.slice(0, 1).map((l) => <LinkPreviewCard key={l.url} link={l} compact />)}
+      {!hidden && n.links.filter((l) => l.title || l.description || l.image).slice(0, 1).map((l) => <LinkPreviewCard key={l.url} link={l} compact />)}
 
       {showMeta && (
         <div className="card__meta">
