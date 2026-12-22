@@ -255,6 +255,7 @@ const FUNCS: Record<string, (a: Val[], now: number) => Val> = {
   sum: (a) => a.reduce<number>((s, x) => s + num(x), 0),
   avg: (a) => (a.length ? a.reduce<number>((s, x) => s + num(x), 0) / a.length : 0),
   len: (a) => show(a[0]).length, upper: (a) => show(a[0]).toUpperCase(), lower: (a) => show(a[0]).toLowerCase(), trim: (a) => show(a[0]).trim(),
+  commas: (a) => { const d = a[1] === undefined ? 0 : num(a[1]); return num(a[0]).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d }) },
   concat: (a) => a.map(show).join(""), text: (a) => show(a[0]), number: (a) => num(a[0]),
   if: (a) => (truthy(a[0]) ? a[1] : a[2]) ?? "",
   now: (_a, now) => now, today: (_a, now) => isoDate(now), date: (a) => isoDate(num(a[0])),

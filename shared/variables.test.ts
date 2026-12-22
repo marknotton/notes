@@ -22,6 +22,7 @@ describe("formulas", () => {
   })
   it("has functions", () => {
     expect(evalFormula("round(2.456, 1)", get)).toBe(2.5)
+    expect(evalFormula("concat(commas(round({km} * 0.621371)), \" mi\")", (n) => (n === "km" ? "4540.9806728704" : ""))).toBe("2,822 mi")
     expect(evalFormula("max({a}, 9, 2)", get)).toBe(9)
     expect(evalFormula("if({a} > 3, \"big\", \"small\")", get)).toBe("big")
     expect(evalFormula("days(86400000 * 3, 0)", get)).toBe(3)

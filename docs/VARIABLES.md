@@ -7,7 +7,7 @@ A variable is a chip in a note's text that reads like plain text but holds a val
 | Kind | What it does |
 | --- | --- |
 | Text | A fixed value. `{other}` is replaced by that variable's value. |
-| Formula | Maths on other variables: `{price} * {qty} * 1.2`. Operators `+ - * / % ^`, comparisons, `&& || !`, and `round min max sum avg abs floor ceil sqrt pow if len upper lower trim concat text number now today date days`. No `eval`. |
+| Formula | Maths on other variables: `{price} * {qty} * 1.2`. Operators `+ - * / % ^`, comparisons, `&& || !`, and `round commas min max sum avg abs floor ceil sqrt pow if len upper lower trim concat text number now today date days`. `commas(n)` adds thousands separators (`commas(4541)` is 4,541; a second number sets decimals). No `eval`. |
 | Web request | GET or POST to an address, optional headers and body, a path into the JSON reply (`data.items[0].temp`) and a format (`{v}°C`). |
 | Script | JavaScript run in a sandbox. `vars.name` reads another variable, `await fetch(url)` gives `.json`, `.text`, `.status`. Return the value. |
 
