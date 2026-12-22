@@ -5,12 +5,12 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import type { Editor } from "@tiptap/react"
 import type { RichNode } from "../../shared/model"
 import {
-  BLANK_VARIABLE, NAME_RE, RESERVED, VARIABLE_NODE, collectDefs, findLoop, isNetwork, nameKey, refsIn, toDef, type Computed, type VariableDef, type VariableKind
+  BLANK_VARIABLE, NAME_RE, RESERVED, VARIABLE_NODE, collectDefs, depsOf, findLoop, isNetwork, nameKey, refsIn, toDef, type Computed, type VariableDef, type VariableKind
 } from "../../shared/variables"
 import { Modal } from "../components/Dialogs"
 import { IconRefresh, IconTrash } from "../icons"
 import { evaluateNote, liveFor, refreshNote, useLiveVersion } from "../lib/variables/engine"
-import { GLOBAL_ID, getGlobalDefs, globalDoc } from "../lib/variables/library"
+import { GLOBAL_ID, getGlobalDefs, globalDoc, setGlobal } from "../lib/variables/library"
 import { secretNames, subscribeSecrets, secretsVersion } from "../lib/variables/secrets"
 import { isTrusted, subscribeTrust, trust, trustVersion } from "../lib/variables/trust"
 
@@ -89,6 +89,7 @@ function VariableView({ node, editor, updateAttributes, deleteNode, selected }: 
         <div onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} onMouseDown={(e) => e.stopPropagation()}>
           <VariableDialog editor={editor} host={host} existing={d} onClose={() => setOpen(false)}
             onSave={(next, rename) => { updateAttributes({ ...next }); if (rename) renameRefs(editor, rename.from, rename.to, node.attrs.name as string) }}
+            onMakeGlobal={(g) => updateAttributes({ ...BLANK_VARIABLE, kind: "ref", name: g.name, value: g.value })}
             onRemove={() => { setOpen(false); deleteNode() }} />
         </div>, document.body)}
     </NodeViewWrapper>
@@ -179,7 +180,7 @@ export function useVariableUpkeep(editor: Editor | null, host: VariableHostInfo 
 
 const FIELD_LABELS = { name: "Name", kind: "Kind" } as const
 
-export function VariableDialog({ editor, host, existing, onClose, onSave, onRemove, onInsert }: {
+export function VariableDialog({ editor, host, existing, onClose, onSave, onRemove, onInsert, onMakeGlobal }: {
   /** Missing when editing the global library in Settings (host.noteId is GLOBAL_ID) */
   editor?: Editor
   host: VariableHostInfo
@@ -188,6 +189,8 @@ export function VariableDialog({ editor, host, existing, onClose, onSave, onRemo
   onClose: () => void
   onSave?: (next: VariableDef, rename?: { from: string, to: string }) => void
   onRemove?: () => void
+  /** Called once a note's variable has been copied into the global library, so the chip can point at it */
+  onMakeGlobal?: (global: VariableDef) => void
   onInsert?: (next: VariableDef) => void
 }) {
   const isGlobal = host.noteId === GLOBAL_ID
@@ -228,6 +231,22 @@ export function VariableDialog({ editor, host, existing, onClose, onSave, onRemo
   const test = async () => {
     setTesting(true)
     try { await refreshNote({ noteId: host.noteId, doc: draftDoc(), persist: host.persist, force: true, only: d.name, trusted: true }) } finally { setTesting(false) }
+  }
+
+  // Move to the library: only when everything it reads is global too, since globals never see a note's own variables
+  const noteOnlyDeps = depsOf(d).filter((k) => k !== nameKey(d.name) && defs.has(k) && !globalList.has(k))
+  const globalClash = globalList.has(nameKey(d.name))
+  const canMakeGlobal = !!existing && !editingRef && !isGlobal && !!onMakeGlobal && canSave && !loop
+  const makeGlobal = () => {
+    const text = result && result.value !== undefined ? result.text : liveFor(host.noteId)[nameKey(d.name)]?.value ?? d.value
+    const next: VariableDef = { ...d, value: text, at: Date.now() }
+    const libBefore = isTrusted(GLOBAL_ID, globalList)
+    const libOtherNet = [...globalList.values()].some((g) => isNetwork(g.kind))
+    setGlobal(next)
+    if (isNetwork(next.kind) && (libBefore || !libOtherNet)) trust(GLOBAL_ID, getGlobalDefs())
+    onMakeGlobal?.(next)
+    onClose()
+    if (isNetwork(next.kind)) void refreshNote({ noteId: GLOBAL_ID, doc: globalDoc(), persist: true, force: true, only: next.name, trusted: libBefore || !libOtherNet })
   }
 
   const save = () => {
@@ -331,6 +350,7 @@ export function VariableDialog({ editor, host, existing, onClose, onSave, onRemo
           {!loop && result?.error && result.value !== undefined && <span className="vardlg__err"> {result.error}</span>}
           {!loop && network && !result?.error && (() => { const l = liveFor(host.noteId)[nameKey(d.name)]; return l ? <span className="text-3"> · {ago(l.at)}</span> : result?.saved ? <span className="text-3"> · saved value, not asked yet</span> : null })()}
         </div>
+        {canMakeGlobal && (globalClash || noteOnlyDeps.length > 0) && <p className="text-3">{globalClash ? "Can't make this global: there is one with this name already." : `Can't make this global yet: it uses ${noteOnlyDeps.map((k) => `{${k}}`).join(", ")}, which only exist in this note. Make those global first.`}</p>}
         {unknownRefs.length > 0 && !loop && <p className="text-3">Nothing called {unknownRefs.map((r) => `{${r}}`).join(", ")} {isGlobal ? "in your global variables" : "in this note or your global variables"} yet.</p>}
 
         {needsTrust && (
@@ -341,6 +361,9 @@ export function VariableDialog({ editor, host, existing, onClose, onSave, onRemo
 
         <div className="modal__actions">
           {existing && <button type="button" className="btn btn--ghost" onClick={onRemove}><IconTrash /> Remove</button>}
+          {canMakeGlobal && <button type="button" className="btn btn--secondary" disabled={globalClash || noteOnlyDeps.length > 0}
+            title={globalClash ? "A global variable with this name already exists" : noteOnlyDeps.length ? `It uses ${noteOnlyDeps.map((k) => `{${k}}`).join(", ")}, which only exist in this note. Make those global first` : "Copy it to Settings → Variables so any note can use it, even if this chip is deleted"}
+            onClick={makeGlobal}>Make global</button>}
           <span className="spacer" style={{ flex: 1 }} />
           {network && !editingRef && <button type="button" className="btn btn--secondary" disabled={testing || !!loop || !!nameBad} onClick={() => void test()}><IconRefresh /> {testing ? "Asking…" : "Test"}</button>}
           {needsTrust && <button type="button" className="btn btn--secondary" onClick={() => { trust(host.noteId, defs); void refreshNote({ noteId: host.noteId, doc, persist: host.persist, force: true, trusted: true }) }}>Run</button>}
