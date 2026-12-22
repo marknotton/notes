@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from "react"
 import { call, firebase, firebaseConfigured } from "../firebase"
 import {
-  asNumber, collectDefs, depsOf, evaluateAll, expand, isDue, isNetwork, nameKey, parseHeaders, readAnswer, refreshOrder, scriptRefs, show,
-  type Live, type Val, type VariableDef
+  asNumber, collectDefs, depsOf, evaluateAll, variableNodes, expand, isDue, isNetwork, nameKey, parseHeaders, readAnswer, refreshOrder, scriptRefs, show,
+  type Computed, type Live, type Val, type VariableDef
 } from "../../../shared/variables"
 import type { RichNode } from "../../../shared/model"
+import { GLOBAL_ID, getGlobalDefs, globalDoc, globalsVersion, subscribeGlobals } from "./library"
 import { fillSecrets } from "./secrets"
 import { runScript, type FetchReq, type FetchRes } from "./sandbox"
 import { isTrusted } from "./trust"
@@ -48,12 +49,30 @@ function persist() {
 }
 
 const notify = () => { version++; listeners.forEach((l) => l()) }
-export const subscribeLive = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l) } }
-export const liveVersion = () => version
+// A change to the global library re-renders the same places a live answer does
+export const subscribeLive = (l: () => void) => {
+  listeners.add(l)
+  const off = subscribeGlobals(l)
+  return () => { listeners.delete(l); off() }
+}
+export const liveVersion = () => version + globalsVersion()
 export const liveFor = (noteId: string): Record<string, Live | undefined> => (noteId ? live.get(noteId) ?? {} : {})
 
 /** Re-renders when any live answer changes */
 export function useLiveVersion() { return useSyncExternalStore(subscribeLive, liveVersion) }
+
+/**
+ * Works out a note's variables, with the global library behind them: a global is used
+ * by name wherever the note has no variable of its own with that name. Globals only
+ * ever read other globals, so a note can't change what one asks for.
+ */
+export function evaluateNote(defs: Map<string, VariableDef>, noteId: string): Map<string, Computed> {
+  const live = liveFor(noteId)
+  if (noteId === GLOBAL_ID) return evaluateAll(defs, live)
+  const g = getGlobalDefs()
+  if (!g.size) return evaluateAll(defs, live)
+  return evaluateAll(defs, live, Date.now(), evaluateAll(g, liveFor(GLOBAL_ID)))
+}
 
 /** Forgets a note's answers (a note deleted for good, or made encrypted) */
 export function forgetNote(noteId: string) { if (live.delete(noteId)) { persist(); notify() } }
@@ -130,12 +149,26 @@ export interface RefreshOpts {
   trusted?: boolean
 }
 
+/** Brings up to date the global web and script variables a note uses (they run only if this device has trusted the library) */
+async function refreshGlobalsUsedBy(o: RefreshOpts, local: Map<string, VariableDef>) {
+  const g = getGlobalDefs()
+  if (!g.size) return
+  const names = new Set<string>()
+  for (const n of variableNodes(o.doc)) { const d = n.attrs?.kind === "ref" ? String(n.attrs?.name ?? "") : ""; if (d) names.add(nameKey(d)) }
+  for (const d of local.values()) for (const dep of depsOf(d)) names.add(dep)
+  for (const k of names) {
+    if (local.has(k) || !g.has(k)) continue
+    await refreshNote({ noteId: GLOBAL_ID, doc: globalDoc(g.values()), persist: true, only: g.get(k)!.name, force: o.force && !o.only })
+  }
+}
+
 const inflight = new Map<string, Promise<void>>()
 const tried = new Map<string, number>()
 
 /** Brings web and script variables up to date. Never throws: failures are kept with the variable */
 export async function refreshNote(o: RefreshOpts): Promise<void> {
   const defs = collectDefs(o.doc)
+  if (o.noteId !== GLOBAL_ID) await refreshGlobalsUsedBy(o, defs)
   if (![...defs.values()].some((d) => isNetwork(d.kind))) return
   if (!o.trusted && !isTrusted(o.noteId, defs)) return
   let order = refreshOrder(defs)
@@ -164,11 +197,11 @@ async function refreshOne(o: RefreshOpts, defs: Map<string, VariableDef>, d: Var
   const key = nameKey(d.name)
   const before = liveFor(o.noteId)[key]
   try {
-    const computed = evaluateAll(defs, liveFor(o.noteId))
+    const computed = evaluateNote(defs, o.noteId)
     // What this variable reads, as text. A dependency that failed with nothing to show stops this one too
     const read = (n: string): Val => {
       const c = computed.get(nameKey(n))
-      if (!c || (c.error && c.value === undefined)) throw new Error(`${n}: ${c?.error ?? "no such variable"}`)
+      if (!c || (c.error && c.value === undefined)) throw new Error(c?.error?.startsWith("There's no") ? c.error : `${n}: ${c?.error ?? `There's no variable called “${n}”. Add it in the note, or under Settings → Variables`}`)
       return c.value as Val
     }
     let text: string

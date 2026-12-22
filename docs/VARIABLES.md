@@ -13,9 +13,23 @@ A variable is a chip in a note's text that reads like plain text but holds a val
 
 A variable used again elsewhere in the note is a *reuse* chip: pick it in the dialog's "use one that's already in this note".
 
+## Global variables
+
+**Settings → Variables → Global variables** is a library that belongs to you, not to a note. Add the same kinds (text, formula, web request, script). A global works by name in any note: `{millage}` in a formula, or a chip made with "use one that's already in this note, or in your global variables". Deleting a note, or a chip, never breaks it.
+
+- A variable inside a note with the same name wins over the global.
+- A global can only read other globals and secrets, never a note's own variables, so a note can't change what a global asks for by reusing its name. A note's formula may use both.
+- The name can't be changed once saved (remove it and add it again).
+- Synced per account through `users/{uid}/private/globalVariables` (`{ json }`, newest edit per name wins, removals are kept as markers). Local copy in `localStorage` (`notes.globalVariables`). No rules deploy needed. Code: `src/lib/variables/library.ts`.
+- Live answers of web and script globals are kept per device like any other (under `@global`). They refresh whenever a note that uses one is open.
+- **Trust:** the whole library is trusted or not, like a note, by fingerprint (`@global` in `notes.variableTrust`). Saving a variable in Settings trusts it. A library that arrived from your account on another device or from a backup shows "not run on this device yet" until you press **Run web and script variables**. A shared note can only *use* a global by name; it can't change what it runs, and a note's own web or script variables still need that note to be trusted.
+- Secrets stay device-only and are named `{secret.name}` inside a global, as ever.
+- Backups carry the definitions (`globalVariables` extension, `src/lib/backup/globalVariables.ts`), never secrets. Restored web and script globals wait to be run.
+- A name nothing defines (not in the note, not global) shows the exact name: "There's no variable called “millage”…". A chip reusing a missing variable turns red with the same message.
+
 ## References and loops
 
-References are by name, case-insensitive, inside this note. Variables can use other variables to any depth (up to 12). A variable that depends on itself, however indirectly, is shown as an error ("Loops back to itself (a → b → a)") and can't be saved.
+References are by name, case-insensitive, inside this note (and the global library). Variables can use other variables to any depth (up to 12). A variable that depends on itself, however indirectly, is shown as an error ("Loops back to itself (a → b → a)") and can't be saved.
 
 ## Where things are kept
 
@@ -24,6 +38,10 @@ References are by name, case-insensitive, inside this note. Variables can use ot
 - Markdown writes a chip as `<var data="…">value</var>` (definition as URL-encoded JSON) and reads it back.
 - **Live answers** of web and script variables are kept per device (`localStorage`, `notes.variableLive`), not in the note, so a refresh never causes a sync. Encrypted notes keep theirs in memory only. The saved value is brought up to date when the note is edited, or when you press Save or Test.
 - **Secrets** (`{secret.name}`) are device-only (`notes.variableSecrets`, Settings → Variables). They are only ever filled in as a request is sent, never into text, backups or exports.
+
+## When a source is down
+
+A web or script variable that can't be reached (NAS off, Home Assistant down) keeps its **last known value**, on the chip, on cards and in included notes. Nothing turns red: the chip just gets a faint amber underline, and hovering or opening it says what went wrong ("looks offline or broken… showing the last known value"). Variables that read it (formulas, text) keep working on that value and get the same hint. Red only shows when there has never been a value to show.
 
 ## Refreshing
 

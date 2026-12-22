@@ -322,19 +322,26 @@ export interface Computed {
  * script variables use their live answer, else the value saved with the note.
  * A variable that depends on itself (through any others) gets an error, not a loop.
  */
-export function evaluateAll(defs: Map<string, VariableDef>, live: Record<string, Live | undefined> = {}, now = Date.now()): Map<string, Computed> {
+export function evaluateAll(defs: Map<string, VariableDef>, live: Record<string, Live | undefined> = {}, now = Date.now(), seed?: Map<string, Computed>): Map<string, Computed> {
+  // `seed` holds answers already worked out elsewhere (the global library). A definition here with the same name wins
   const done = new Map<string, Computed>()
+  if (seed) for (const [k, c] of seed) if (!defs.has(k)) done.set(k, c)
+  const names = new Map<string, string>()
 
   const work = (key: string, stack: string[]): Computed => {
     const hit = done.get(key)
     if (hit) return hit
     const d = defs.get(key)
-    if (!d) return { value: undefined, text: "", error: `There's no variable called ${key}` }
+    if (!d) return { value: undefined, text: "", error: `There's no variable called “${names.get(key) ?? key}”. Add it in the note, or under Settings → Variables` }
     if (stack.includes(key)) return { value: undefined, text: "", error: `Loops back to itself (${[...stack.slice(stack.indexOf(key)), key].map((k) => defs.get(k)?.name ?? k).join(" → ")})` }
     if (stack.length >= MAX_DEPTH) return { value: undefined, text: "", error: "Too many variables inside variables" }
     const next = [...stack, key]
+    // A dependency that is offline but has a last known value: keep going with it, and say so
+    let stale = ""
     const lookup = (name: string): Val => {
+      names.set(nameKey(name), name)
       const c = work(nameKey(name), next)
+      if (c.error && c.value !== undefined && !stale) stale = `${defs.get(nameKey(name))?.name ?? name} is offline. Using its last known value`
       if (c.error && c.value === undefined) throw new FormulaError(c.error.startsWith("There's no") || c.error.startsWith("Loops") ? c.error : `${defs.get(nameKey(name))?.name ?? name}: ${c.error}`)
       return c.value as Val
     }
@@ -356,6 +363,7 @@ export function evaluateAll(defs: Map<string, VariableDef>, live: Record<string,
     } catch (e) {
       out = { value: undefined, text: "", error: e instanceof Error ? e.message : "Couldn't work this out" }
     }
+    if (stale && out.value !== undefined && !out.error) out = { ...out, error: stale }
     done.set(key, out)
     return out
   }
@@ -489,3 +497,38 @@ export function variableFromMarkdown(data: string): RichNode | null {
 
 /** The text a chip stands for in plain text, search and exports */
 export const variableText = (attrs: Record<string, unknown> | undefined): string => toDef(attrs).value
+
+// ── The global library ──
+// Variables that belong to the account, not to a note. Each is a normal definition
+// (never a plain reuse), stamped with when it was last changed. A removed one stays
+// as a marker so that deleting it on one device sticks on the others. Newest wins.
+// A global can only read other globals and secrets, never a note's own variables,
+// so a note can't change what a global asks for by reusing one of its names.
+
+export interface GlobalEntry { def: VariableDef, at: number, deleted?: boolean }
+export type GlobalVars = Record<string, GlobalEntry>
+
+export function sanitiseGlobals(raw: unknown): GlobalVars {
+  const out: GlobalVars = {}
+  if (!raw || typeof raw !== "object") return out
+  for (const v of Object.values(raw as Record<string, unknown>)) {
+    if (!v || typeof v !== "object") continue
+    const e = v as Record<string, unknown>
+    const def = toDef(e.def as Record<string, unknown> | undefined)
+    if (def.kind === "ref" || !NAME_RE.test(def.name) || RESERVED.has(nameKey(def.name))) continue
+    const at = typeof e.at === "number" && Number.isFinite(e.at) ? e.at : 0
+    out[nameKey(def.name)] = { def, at, ...(e.deleted === true ? { deleted: true } : {}) }
+  }
+  return out
+}
+
+export function mergeGlobals(a: GlobalVars, b: GlobalVars): GlobalVars {
+  const out: GlobalVars = { ...a }
+  for (const [k, e] of Object.entries(b)) if (!out[k] || e.at > out[k].at) out[k] = e
+  return out
+}
+
+/** The live definitions, ready to use as a scope */
+export function globalDefs(g: GlobalVars): Map<string, VariableDef> {
+  return new Map(Object.entries(g).filter(([, e]) => !e.deleted).map(([k, e]) => [k, e.def]))
+}

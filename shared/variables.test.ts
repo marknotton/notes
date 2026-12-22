@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { BLANK_VARIABLE, collectDefs, evalFormula, evaluateAll, findLoop, isDue, networkFingerprint, pickPath, readAnswer, refreshOrder, type VariableDef } from "./variables"
+import { BLANK_VARIABLE, collectDefs, globalDefs, mergeGlobals, sanitiseGlobals, evalFormula, evaluateAll, findLoop, isDue, networkFingerprint, pickPath, readAnswer, refreshOrder, type VariableDef } from "./variables"
 import { markdownToRich } from "./markdown"
 import { richToMarkdown, richToText } from "./text"
 import type { RichNode } from "./model"
@@ -116,5 +116,43 @@ describe("in the note", () => {
   it("a reused chip adds no second definition", () => {
     const d: RichNode = { type: "doc", content: [{ type: "paragraph", content: [chip(def("a", { expr: "1" })), chip(def("a", { kind: "ref" }))] }] }
     expect(collectDefs(d).size).toBe(1)
+  })
+})
+
+describe("global library", () => {
+  const dv = (name: string, expr: string, kind: "value" | "formula" = "value") => def(name, { kind, expr })
+
+  it("lets a note use a global by name, and its own variable wins", () => {
+    const seed = evaluateAll(map(dv("millage", "4541")))
+    const out = evaluateAll(map(dv("miles", "{millage} * 2", "formula")), {}, Date.now(), seed)
+    expect(out.get("miles")?.text).toBe("9082")
+    const own = evaluateAll(map(dv("millage", "10"), dv("miles", "{millage} * 2", "formula")), {}, Date.now(), seed)
+    expect(own.get("miles")?.text).toBe("20")
+  })
+
+  it("names the missing variable", () => {
+    const out = evaluateAll(map(dv("miles", "{Millage} * 2", "formula")))
+    expect(out.get("miles")?.error).toContain("“millage”")
+  })
+
+  it("merges newest first and keeps removals", () => {
+    const a = sanitiseGlobals({ x: { def: dv("x", "1"), at: 5 } })
+    const b = sanitiseGlobals({ x: { def: dv("x", "2"), at: 9, deleted: true }, y: { def: dv("y", "3"), at: 1 } })
+    const m = mergeGlobals(a, b)
+    expect([...globalDefs(m).keys()]).toEqual(["y"])
+    expect(m.x.at).toBe(9)
+  })
+
+  it("drops bad names and plain reuse chips", () => {
+    expect(Object.keys(sanitiseGlobals({ a: { def: { name: "1bad", kind: "value" } }, b: { def: { name: "ok", kind: "ref" } }, c: { def: { name: "secret", kind: "value" } } }))).toEqual([])
+  })
+})
+
+describe("offline fallbacks", () => {
+  it("keeps going on a last known value and flags what depends on it", () => {
+    const miles = def("millage", { kind: "http", url: "https://nas", value: "4541" })
+    const out = evaluateAll(map(miles, def("km", { kind: "formula", expr: "{millage} * 2" })), { millage: { value: "4541", at: 1, error: "Couldn't reach it" } })
+    expect(out.get("km")?.text).toBe("9082")
+    expect(out.get("km")?.error).toContain("millage is offline")
   })
 })

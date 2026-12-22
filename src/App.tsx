@@ -1,4 +1,5 @@
 import { VariablesPanel } from "./notes/VariablesPanel"
+import { startGlobalSync } from "./lib/variables/library"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { AppBar } from "./components/AppBar"
 import { AboutDialog } from "./components/AboutDialog"
@@ -78,6 +79,7 @@ export default function App() {
   }, [ready, user])
 
   useEffect(() => listenForCommands(), [])
+  useEffect(() => { startGlobalSync() }, [])
   useEffect(() => listenFor("menu:settings", () => setShowSettings("appearance")), [])
   useEffect(() => listenFor("menu:about", () => setShowAbout(true)), [])
   useEffect(() => listenFor("menu:updates", () => setShowAbout(true)), [])

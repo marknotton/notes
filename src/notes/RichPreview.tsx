@@ -7,8 +7,8 @@ import { safeHref, splitLinks } from "../../shared/links"
 import { openExternal } from "../lib/platform"
 import { EmbedTrail, IncludedNote } from "./NoteEmbed"
 import { VarScope, VarText } from "./Variable"
-import { collectDefs, evaluateAll } from "../../shared/variables"
-import { liveFor, useLiveVersion } from "../lib/variables/engine"
+import { collectDefs } from "../../shared/variables"
+import { evaluateNote, useLiveVersion } from "../lib/variables/engine"
 
 // ── Read-only rich text for cards ─────────────────────────────────────────────
 // Turns Tiptap JSON into plain React elements (text is escaped by React).
@@ -20,7 +20,7 @@ export function RichPreview({ doc: raw, maxBlocks = 12, pictures = [], hostId, e
   const noteId = hostId ?? varsOf ?? ""
   const lv = useLiveVersion()
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const scope = useMemo(() => evaluateAll(collectDefs(doc), liveFor(noteId)), [doc, noteId, lv])
+  const scope = useMemo(() => evaluateNote(collectDefs(doc), noteId), [doc, noteId, lv])
   if (!doc?.content?.length) return null
   const view = <VarScope.Provider value={scope}><div className="rich rich--preview">{doc.content.slice(0, maxBlocks).map((n, i) => block(n, i, pictures, exact))}</div></VarScope.Provider>
   // The note this text belongs to, so a note that includes itself is stopped

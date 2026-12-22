@@ -5,11 +5,12 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import type { Editor } from "@tiptap/react"
 import type { RichNode } from "../../shared/model"
 import {
-  BLANK_VARIABLE, NAME_RE, RESERVED, VARIABLE_NODE, collectDefs, evaluateAll, findLoop, isNetwork, nameKey, refsIn, toDef, type Computed, type VariableDef, type VariableKind
+  BLANK_VARIABLE, NAME_RE, RESERVED, VARIABLE_NODE, collectDefs, findLoop, isNetwork, nameKey, refsIn, toDef, type Computed, type VariableDef, type VariableKind
 } from "../../shared/variables"
 import { Modal } from "../components/Dialogs"
 import { IconRefresh, IconTrash } from "../icons"
-import { liveFor, refreshNote, useLiveVersion } from "../lib/variables/engine"
+import { evaluateNote, liveFor, refreshNote, useLiveVersion } from "../lib/variables/engine"
+import { GLOBAL_ID, getGlobalDefs, globalDoc } from "../lib/variables/library"
 import { secretNames, subscribeSecrets, secretsVersion } from "../lib/variables/secrets"
 import { isTrusted, subscribeTrust, trust, trustVersion } from "../lib/variables/trust"
 
@@ -45,10 +46,13 @@ const ago = (at: number) => {
 function describe(d: VariableDef, c: Computed | undefined, trusted: boolean) {
   const missing = !c
   const text = missing ? d.value : c.value === undefined ? "" : c.text
-  const failed = !!c?.error && c.value === undefined
-  const state = failed ? "error" : c?.error ? "warn" : isNetwork(d.kind) && !trusted ? "idle" : "ok"
-  const title = failed ? `${d.name}: ${c?.error}` : c?.error ? `${d.name}: ${c.error}. Showing the last value` : isNetwork(d.kind) && !trusted ? `${d.name}: not refreshed, this device hasn't been told to run it` : `${d.name}`
-  return { text: failed ? d.name : text, state, title }
+  const lost = missing && d.kind === "ref"
+  // With a last known value saved in the chip, a failure is only a hint, never an error
+  const failed = ((!!c?.error && c.value === undefined) || lost) && !d.value
+  const fallback = ((!!c?.error && c.value === undefined) || lost) && !!d.value
+  const state = failed ? "error" : c?.error || fallback ? "warn" : isNetwork(d.kind) && !trusted ? "idle" : "ok"
+  const title = fallback && !lost ? `${d.name} looks offline or broken: ${c?.error}. Showing the last known value (${d.value})` : lost ? `There's no variable called “${d.name}”. Add it in the note, or under Settings → Variables` : failed ? `${d.name}: ${c?.error}` : c?.error ? `${d.name} looks offline or broken: ${c.error}. Showing the last known value${c.text ? ` (${c.text})` : ""}` : isNetwork(d.kind) && !trusted ? `${d.name}: not refreshed, this device hasn't been told to run it` : `${d.name}`
+  return { text: lost || fallback ? d.value || d.name : failed ? d.name : text, state, title }
 }
 
 // ── The chip in the editor ──
@@ -68,7 +72,7 @@ function VariableView({ node, editor, updateAttributes, deleteNode, selected }: 
   const d = toDef(node.attrs)
   const scope = useMemo(() => {
     const defs = collectDefs(editor.getJSON() as RichNode)
-    return { defs, computed: evaluateAll(defs, liveFor(host?.noteId ?? "")) }
+    return { defs, computed: evaluateNote(defs, host?.noteId ?? "") }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editor, tick, lv, host?.noteId])
   const own = scope.defs.get(nameKey(d.name))
@@ -130,7 +134,7 @@ function eachChip(editor: Editor, fn: (attrs: Record<string, unknown>) => Record
 /** Writes each chip's current value into it, so exports, search and the API read what the screen shows */
 export function syncSnapshots(editor: Editor, noteId: string) {
   const defs = collectDefs(editor.getJSON() as RichNode)
-  const computed = evaluateAll(defs, liveFor(noteId))
+  const computed = evaluateNote(defs, noteId)
   eachChip(editor, (a) => {
     const d = toDef(a)
     const c = computed.get(nameKey(d.name))
@@ -176,7 +180,8 @@ export function useVariableUpkeep(editor: Editor | null, host: VariableHostInfo 
 const FIELD_LABELS = { name: "Name", kind: "Kind" } as const
 
 export function VariableDialog({ editor, host, existing, onClose, onSave, onRemove, onInsert }: {
-  editor: Editor
+  /** Missing when editing the global library in Settings (host.noteId is GLOBAL_ID) */
+  editor?: Editor
   host: VariableHostInfo
   /** The chip being edited. Missing: making a new one */
   existing?: VariableDef
@@ -185,12 +190,16 @@ export function VariableDialog({ editor, host, existing, onClose, onSave, onRemo
   onRemove?: () => void
   onInsert?: (next: VariableDef) => void
 }) {
-  const doc = editor.getJSON() as RichNode
+  const isGlobal = host.noteId === GLOBAL_ID
+  const doc = isGlobal ? globalDoc() : editor!.getJSON() as RichNode
   const defs = useMemo(() => collectDefs(doc), [doc])
   useSyncExternalStore(subscribeSecrets, secretsVersion)
   useSyncExternalStore(subscribeTrust, trustVersion)
   const lv = useLiveVersion()
   const others = [...defs.values()].filter((o) => !existing || nameKey(o.name) !== nameKey(existing.name))
+  // Global variables the note could use again (its own variables of the same name win)
+  const globals = isGlobal ? [] : [...getGlobalDefs().values()].filter((g) => !defs.has(nameKey(g.name)))
+  const globalList = getGlobalDefs()
   const [reuse, setReuse] = useState<string>("")
   const [d, setD] = useState<VariableDef>(() => existing && existing.kind !== "ref" ? existing : { ...BLANK_VARIABLE, name: existing?.name ?? "" })
   const [testing, setTesting] = useState(false)
@@ -205,12 +214,12 @@ export function VariableDialog({ editor, host, existing, onClose, onSave, onRemo
     return m
   }, [defs, d, existing])
   const loop = findLoop(draftDefs)
-  const computed = useMemo(() => evaluateAll(draftDefs, liveFor(host.noteId)), [draftDefs, host.noteId, lv])
+  const computed = useMemo(() => evaluateNote(draftDefs, host.noteId), [draftDefs, host.noteId, lv])
   const result = NAME_RE.test(d.name) ? computed.get(nameKey(d.name)) : undefined
   const network = isNetwork(d.kind)
   const mine = existing && existing.kind !== "ref" ? defs.get(nameKey(existing.name)) : undefined
   const needsTrust = !!existing && !editingRef && !!mine && isNetwork(mine.kind) && !isTrusted(host.noteId, defs)
-  const unknownRefs = [...new Set([...(d.kind === "formula" || d.kind === "value" ? refsIn(d.expr) : []), ...refsIn(d.url), ...refsIn(d.headers), ...refsIn(d.body)])].filter((r) => !draftDefs.has(r))
+  const unknownRefs = [...new Set([...(d.kind === "formula" || d.kind === "value" ? refsIn(d.expr) : []), ...refsIn(d.url), ...refsIn(d.headers), ...refsIn(d.body)])].filter((r) => !draftDefs.has(r) && (isGlobal || !globalList.has(r)))
   const canSave = editingRef ? true : !nameBad && !loop && !(d.kind === "formula" && !d.expr.trim()) && !(d.kind === "http" && !d.url.trim()) && !(d.kind === "script" && !d.expr.trim())
 
   /** The draft in a document of its own, so a test uses what is on screen and not what was saved */
@@ -238,22 +247,23 @@ export function VariableDialog({ editor, host, existing, onClose, onSave, onRemo
     if (isNetwork(next.kind)) void refreshNote({ noteId: host.noteId, doc: draftDoc(), persist: host.persist, force: true, only: next.name, trusted: before || !otherNet })
   }
 
-  const insertReuse = () => { const r = defs.get(reuse); if (r && onInsert) { onInsert({ ...BLANK_VARIABLE, kind: "ref", name: r.name, value: computed.get(reuse)?.text ?? r.value }); onClose() } }
+  const insertReuse = () => { const r = defs.get(reuse) ?? globalList.get(reuse); if (r && onInsert) { onInsert({ ...BLANK_VARIABLE, kind: "ref", name: r.name, value: computed.get(reuse)?.text ?? r.value }); onClose() } }
 
   const kind = KINDS.find((k) => k.id === d.kind)
 
   return (
     <Modal onCancel={onClose} wide className="vardlg">
       <form onSubmit={(e) => { e.preventDefault(); if (canSave) save() }}>
-        <h2 className="modal__title">{existing ? (editingRef ? `${existing.name}` : "Edit variable") : "Add a variable"}</h2>
+        <h2 className="modal__title">{existing ? (editingRef ? `${existing.name}` : isGlobal ? "Edit global variable" : "Edit variable") : isGlobal ? "Add a global variable" : "Add a variable"}</h2>
 
-        {!existing && others.length > 0 && (
+        {!existing && (others.length > 0 || globals.length > 0) && (
           <div className="field vardlg__reuse">
-            <label className="text-3">Or use one that's already in this note</label>
+            <label className="text-3">Or use one that's already in this note, or in your global variables</label>
             <div className="row">
               <select className="select" value={reuse} onChange={(e) => setReuse(e.target.value)} aria-label="Use an existing variable">
                 <option value="">Choose a variable…</option>
                 {others.map((o) => <option key={o.name} value={nameKey(o.name)}>{o.name}</option>)}
+                {globals.map((o) => <option key={`g-${o.name}`} value={nameKey(o.name)}>{o.name} (global)</option>)}
               </select>
               <button type="button" className="btn btn--secondary" disabled={!reuse} onClick={insertReuse}>Use it here</button>
             </div>
@@ -261,12 +271,12 @@ export function VariableDialog({ editor, host, existing, onClose, onSave, onRemo
         )}
 
         {editingRef
-          ? <p className="modal__body">This is the variable <strong>{existing.name}</strong> shown again. Edit it where it was first added. Right now it reads <strong>{computed.get(nameKey(existing.name))?.text || existing.value || "nothing"}</strong>.</p>
+          ? <p className="modal__body">This is the variable <strong>{existing.name}</strong> shown again. {globalList.has(nameKey(existing.name)) && !defs.has(nameKey(existing.name)) ? "It's a global variable: edit it in Settings → Variables." : "Edit it where it was first added."} Right now it reads <strong>{computed.get(nameKey(existing.name))?.text || existing.value || "nothing"}</strong>.</p>
           : <>
             <div className="field">
               <label htmlFor="var-name">{FIELD_LABELS.name}</label>
-              <input id="var-name" className="input" value={d.name} autoFocus={!existing} maxLength={40} spellCheck={false} placeholder="living_room_temp" onChange={(e) => set({ name: e.target.value.replace(/\s+/g, "_") })} />
-              {d.name && nameBad ? <span className="vardlg__err">{nameBad}</span> : <span className="text-3">Use it elsewhere as {"{"}{d.name || "name"}{"}"}.</span>}
+              <input id="var-name" className="input" value={d.name} autoFocus={!existing} readOnly={isGlobal && !!existing} maxLength={40} spellCheck={false} placeholder="living_room_temp" onChange={(e) => set({ name: e.target.value.replace(/\s+/g, "_") })} />
+              {d.name && nameBad ? <span className="vardlg__err">{nameBad}</span> : <span className="text-3">Use it elsewhere as {"{"}{d.name || "name"}{"}"}.{isGlobal ? " Any note can use it. A note's own variable with the same name wins." : ""}</span>}
             </div>
 
             <div className="field">
@@ -321,10 +331,12 @@ export function VariableDialog({ editor, host, existing, onClose, onSave, onRemo
           {!loop && result?.error && result.value !== undefined && <span className="vardlg__err"> {result.error}</span>}
           {!loop && network && !result?.error && (() => { const l = liveFor(host.noteId)[nameKey(d.name)]; return l ? <span className="text-3"> · {ago(l.at)}</span> : result?.saved ? <span className="text-3"> · saved value, not asked yet</span> : null })()}
         </div>
-        {unknownRefs.length > 0 && !loop && <p className="text-3">Nothing called {unknownRefs.map((r) => `{${r}}`).join(", ")} in this note yet.</p>}
+        {unknownRefs.length > 0 && !loop && <p className="text-3">Nothing called {unknownRefs.map((r) => `{${r}}`).join(", ")} {isGlobal ? "in your global variables" : "in this note or your global variables"} yet.</p>}
 
         {needsTrust && (
-          <p className="vardlg__trust">This note's web and script variables haven't been run on this device. Look over them above, then press <strong>Run</strong>. Variables someone else changed in a shared note ask again.</p>
+          <p className="vardlg__trust">{isGlobal
+            ? <>These web and script variables haven't been run on this device (they came from your account or a backup). Look over them above, then press <strong>Run</strong>.</>
+            : <>This note's web and script variables haven't been run on this device. Look over them above, then press <strong>Run</strong>. Variables someone else changed in a shared note ask again.</>}</p>
         )}
 
         <div className="modal__actions">
@@ -346,6 +358,9 @@ export function VarText({ node }: { node: RichNode }) {
   const d = toDef(node.attrs)
   const c = scope?.get(nameKey(d.name))
   const text = c && c.value !== undefined && c.text !== "" ? c.text : d.value
-  const failed = !!c?.error && c.value === undefined
-  return <span className={`var-chip var-chip--read${failed ? " var-chip--error" : c?.error ? " var-chip--warn" : ""}`} title={failed ? `${d.name}: ${c?.error}` : c?.error ? `${d.name}: ${c.error}` : d.name}>{text || d.name}</span>
+  const lost = !c && d.kind === "ref"
+  // Never an error on a card when there is a last known value to show: just a faint hint
+  const shown = text !== "" && text !== d.name
+  const failed = ((!!c?.error && c.value === undefined) || lost) && !shown
+  return <span className={`var-chip var-chip--read${failed ? " var-chip--error" : c?.error || lost ? " var-chip--warn" : ""}`} title={lost ? `There's no variable called “${d.name}”. Showing the last known value` : failed ? `${d.name}: ${c?.error}` : c?.error ? `${d.name} looks offline or broken: ${c.error}. Showing the last known value` : d.name}>{text || d.name}</span>
 }

@@ -1,6 +1,11 @@
 import { useState, useSyncExternalStore } from "react"
 import type { useDialogs } from "../components/Dialogs"
 import { IconPlus, IconTrash } from "../icons"
+import { toDef, isNetwork, nameKey, type VariableDef } from "../../shared/variables"
+import { VariableDialog } from "./Variable"
+import { evaluateNote, liveFor, refreshNote, useLiveVersion } from "../lib/variables/engine"
+import { GLOBAL_ID, getGlobalDefs, getGlobalList, globalDoc, removeGlobal, setGlobal } from "../lib/variables/library"
+import { isTrusted, subscribeTrust, trust, trustVersion } from "../lib/variables/trust"
 import { SECRET_NAME, deleteSecret, secretNames, secretsVersion, setSecret, subscribeSecrets } from "../lib/variables/secrets"
 
 // ── Settings → Variables ──────────────────────────────────────────────────────
@@ -9,6 +14,18 @@ import { SECRET_NAME, deleteSecret, secretNames, secretsVersion, setSecret, subs
 
 export function VariablesPanel({ dialogs }: { dialogs: ReturnType<typeof useDialogs> }) {
   useSyncExternalStore(subscribeSecrets, secretsVersion)
+  useSyncExternalStore(subscribeTrust, trustVersion)
+  useLiveVersion()
+  const [editing, setEditing] = useState<VariableDef | "new" | null>(null)
+  const globals = getGlobalList()
+  const defs = getGlobalDefs()
+  const computed = evaluateNote(defs, GLOBAL_ID)
+  const trusted = isTrusted(GLOBAL_ID, defs)
+  const hasNetwork = globals.some((g) => isNetwork(g.kind))
+  const host = { noteId: GLOBAL_ID, persist: true }
+  const removeGlobalVar = async (n: string) => {
+    if (await dialogs.confirm({ title: `Remove “${n}”?`, body: "Notes that use it will show it as missing until you add it again.", confirmLabel: "Remove", danger: true })) removeGlobal(n)
+  }
   const names = secretNames()
   const [name, setName] = useState("")
   const [value, setValue] = useState("")
@@ -21,6 +38,35 @@ export function VariablesPanel({ dialogs }: { dialogs: ReturnType<typeof useDial
 
   return (
     <section className="settings__section">
+      <div>
+        <h3>Global variables</h3>
+        <p className="text-3">Variables that belong to you, not to a note, so they keep working whatever happens to a note. Use one in any note by name, like <code>{"{millage}"}</code> in a formula, or add it as a chip with the <strong>{"{ }"}</strong> button. A variable inside a note with the same name wins. They can only use other global variables and secrets, and they sync with your account.</p>
+      </div>
+      <div className="secretlist">
+        {globals.map((g) => {
+          const c = computed.get(nameKey(g.name))
+          const l = liveFor(GLOBAL_ID)[nameKey(g.name)]
+          const idle = isNetwork(g.kind) && !trusted
+          const text = c?.error && c.value === undefined ? c.error : (c?.text ?? g.value) || "Nothing yet"
+          return (
+            <div key={g.name} className="secretlist__row">
+              <button type="button" className="btn btn--ghost btn--sm" style={{ flex: 1, justifyContent: "flex-start", textAlign: "left" }} onClick={() => setEditing(g)}>
+                <code>{`{${g.name}}`}</code>&nbsp;<span className="text-3">· {g.kind === "http" ? "web request" : g.kind === "value" ? "text" : g.kind} · </span>{text}{idle ? <span className="text-3"> · not run on this device yet</span> : l?.error ? <span className="text-3"> · {l.error}</span> : null}
+              </button>
+              <button type="button" className="btn btn--icon btn--sm" aria-label={`Remove ${g.name}`} onClick={() => void removeGlobalVar(g.name)}><IconTrash /></button>
+            </div>
+          )
+        })}
+        {!globals.length && <p className="text-3">No global variables yet.</p>}
+      </div>
+      <div className="row">
+        <button type="button" className="btn btn--secondary" onClick={() => setEditing("new")}><IconPlus /> Add a global variable</button>
+        {hasNetwork && !trusted && <button type="button" className="btn btn--secondary" title="Look over the list first. Variables from your account or a backup don't run until you do" onClick={() => { trust(GLOBAL_ID, defs); void refreshNote({ noteId: GLOBAL_ID, doc: globalDoc(), persist: true, force: true, trusted: true }) }}>Run web and script variables</button>}
+      </div>
+      {editing && (
+        <VariableDialog host={host} existing={editing === "new" ? undefined : toDef(editing as unknown as Record<string, unknown>)} onClose={() => setEditing(null)}
+          onSave={(next) => setGlobal(next)} onInsert={(next) => setGlobal(next)} onRemove={() => { const n = editing === "new" ? "" : editing.name; setEditing(null); if (n) void removeGlobalVar(n) }} />
+      )}
       <div>
         <h3>Secrets for variables</h3>
         <p className="text-3">Tokens and keys that web variables send, like a Home Assistant token. Write <code>{"{secret.name}"}</code> in a variable's headers, address or body and it's filled in as the request is sent. They stay on this device only: never in a note, backup, export or sync, so add them on each device you use.</p>
