@@ -31,6 +31,7 @@ import { InlinePictures } from "./NoteImage"
 import { CardPanel } from "./CardPanel"
 import { NoteSettings } from "./NoteSettings"
 import { noteLink, noteLinkPath, noteReference } from "../lib/noteLink"
+import { Tooltip } from "../components/Tooltip"
 import { Outline } from "./Outline"
 import { footerStoreFor } from "../lib/footerStore"
 import { EmbedOpen, EmbedTrail, NotePicker } from "./NoteEmbed"
@@ -428,7 +429,9 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
   // A button that doesn't apply to this note right now (no labels yet, an encrypted note's picture) is null
   const footer = useSyncExternalStore(footerStore.subscribe, footerStore.getSnapshot)
   const btn = (label: string, icon: ReactNode, onClick: (e: React.MouseEvent<HTMLButtonElement>) => void, extra: { title?: string, on?: boolean, popup?: boolean } = {}) => (
-    <button className={`btn btn--icon${extra.on ? " is-on" : ""}`} aria-label={label} title={extra.title ?? label} aria-pressed={extra.on === undefined ? undefined : extra.on} aria-haspopup={extra.popup ? "menu" : undefined} onClick={onClick}>{icon}</button>
+    <Tooltip label={extra.title ?? label}>
+      <button className={`btn btn--icon${extra.on ? " is-on" : ""}`} aria-label={label} aria-pressed={extra.on === undefined ? undefined : extra.on} aria-haspopup={extra.popup ? "menu" : undefined} onClick={onClick}>{icon}</button>
+    </Tooltip>
   )
   const tools: Record<string, ReactNode> = {
     reminder: btn("Reminder", <IconBell />, async () => { const t = await pickReminder(draft.reminderAt); if (t !== undefined) set({ reminderAt: t }) }),
