@@ -17,6 +17,8 @@ export interface TokenDoc {
   createdAt: FirebaseFirestore.Timestamp
   lastUsedAt: FirebaseFirestore.Timestamp | null
   revokedAt: FirebaseFirestore.Timestamp | null
+  /** Set only when the token was made with "Allow AI agents". Without it the token never works with the MCP server */
+  mcp?: { enabled: true, labels: string[] | null, allowLocked: boolean, allowShared: boolean }
 }
 
 const b64url = (b: Buffer) => b.toString("base64url")

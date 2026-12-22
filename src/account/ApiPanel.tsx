@@ -6,7 +6,7 @@ import { Modal } from "../components/Dialogs"
 import { Toggle } from "../components/SettingsDialog"
 import { toast } from "../components/Toasts"
 import { IconCopy, IconKey, IconPlus, IconTrash, IconWebhook } from "../icons"
-import { apiBaseUrl, call, firebase } from "../lib/firebase"
+import { apiBaseUrl, call, firebase, mcpUrl } from "../lib/firebase"
 import { copyText, openExternal, REPO_URL } from "../lib/platform"
 
 // ── Settings → API ────────────────────────────────────────────────────────────
@@ -19,10 +19,17 @@ const SCOPES = [
   { id: "groups:read", label: "See your groups" }
 ] as const
 
-interface TokenRow { id: string, name: string, scopes: string[], prefix: string, createdAt: Timestamp | null, lastUsedAt: Timestamp | null, revokedAt: Timestamp | null }
+interface McpInfo { labels: string[] | null, allowLocked: boolean, allowShared: boolean }
+interface TokenRow { id: string, name: string, scopes: string[], mcp?: McpInfo | null, prefix: string, createdAt: Timestamp | null, lastUsedAt: Timestamp | null, revokedAt: Timestamp | null }
 interface HookRow { id: string, url: string, events: string[], active: boolean, lastStatus?: number, failures?: number }
 
 const when = (t: Timestamp | null) => (t ? t.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "never")
+const mcpSummary = (m: McpInfo) => [
+  m.labels?.length ? `Only notes labelled ${m.labels.join(", ")}` : "Any label",
+  m.allowLocked ? "locked notes allowed" : "no locked notes",
+  m.allowShared ? "shared notes allowed" : "no shared notes",
+  "never encrypted notes or cards"
+].join(" · ")
 const randomSecret = () => Array.from(crypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, "0")).join("")
 const failMsg = (e: unknown) => (e instanceof Error ? e.message.replace(/^Firebase: /, "") : "Something went wrong")
 
@@ -67,16 +74,21 @@ export function ApiPanel({ user, dialogs }: { user: User, dialogs: ReturnType<ty
     <div className="settings__section stack">
       <p className="text-2">Let Home Assistant and other tools read and add notes. Your API address is <code className="inline-code">{apiBaseUrl()}</code>
         {" "}<button className="btn btn--ghost btn--sm" onClick={() => void copyText(apiBaseUrl()).then(() => toast("Copied"))}><IconCopy /> Copy</button></p>
+      <p className="text-3">AI agents (Claude and others) connect to <code className="inline-code">{mcpUrl()}</code>
+        {" "}<button className="btn btn--ghost btn--sm" onClick={() => void copyText(mcpUrl()).then(() => toast("Copied"))}><IconCopy /> Copy</button>
+        {" "}with a token that has “Allow AI agents” ticked.</p>
       <p><button className="btn btn--ghost btn--sm" onClick={() => void openExternal(`${REPO_URL}/blob/main/docs/home-assistant.md`)}>Home Assistant guide</button>
-        <button className="btn btn--ghost btn--sm" onClick={() => void openExternal(`${REPO_URL}/blob/main/docs/API.md`)}>API reference</button></p>
+        <button className="btn btn--ghost btn--sm" onClick={() => void openExternal(`${REPO_URL}/blob/main/docs/API.md`)}>API reference</button>
+        <button className="btn btn--ghost btn--sm" onClick={() => void openExternal(`${REPO_URL}/blob/main/docs/MCP.md`)}>AI agents guide</button></p>
 
       <div className="row"><div className="panel__label">Tokens</div><span className="spacer" />
         <button className="btn btn--secondary btn--sm" onClick={() => setCreating(true)}><IconPlus /> New token</button></div>
       {tokens.length === 0 && <p className="text-3">No tokens yet.</p>}
       {tokens.map((t) => (
         <div key={t.id} className="settings__row">
-          <div><span><IconKey /> {t.name} <code className="inline-code">{t.prefix}…</code></span>
-            <span className="text-3">{t.scopes.map((s) => SCOPES.find((x) => x.id === s)?.label ?? s).join(", ")} · made {when(t.createdAt)} · last used {when(t.lastUsedAt)}</span></div>
+          <div><span><IconKey /> {t.name} <code className="inline-code">{t.prefix}…</code>{t.mcp && <>{" "}<span className="pill pill--accent">AI agents</span></>}</span>
+            <span className="text-3">{t.scopes.map((s) => SCOPES.find((x) => x.id === s)?.label ?? s).join(", ")} · made {when(t.createdAt)} · last used {when(t.lastUsedAt)}</span>
+            {t.mcp && <span className="text-3">{mcpSummary(t.mcp)}</span>}</div>
           <button className="btn btn--ghost btn--sm" onClick={() => void revoke(t)}>Revoke</button>
         </div>
       ))}
@@ -115,11 +127,17 @@ export function ApiPanel({ user, dialogs }: { user: User, dialogs: ReturnType<ty
 function CreateToken({ onClose, onCreated }: { onClose: () => void, onCreated: (token: string) => void }) {
   const [name, setName] = useState("Home Assistant")
   const [scopes, setScopes] = useState<string[]>(["notes:read", "notes:write"])
+  const [agent, setAgent] = useState(false)
+  const [labels, setLabels] = useState("")
+  const [allowLocked, setAllowLocked] = useState(false)
+  const [allowShared, setAllowShared] = useState(false)
   const [busy, setBusy] = useState(false)
   const create = async () => {
     setBusy(true)
     try {
-      const r = await call<{ name: string, scopes: string[] }, { id: string, token: string }>("createApiToken", { name, scopes })
+      const list = labels.split(",").map((l) => l.trim()).filter(Boolean)
+      const mcp = agent ? { labels: list.length ? list : null, allowLocked, allowShared } : undefined
+      const r = await call<{ name: string, scopes: string[], mcp?: { labels: string[] | null, allowLocked: boolean, allowShared: boolean } }, { id: string, token: string }>("createApiToken", { name, scopes, ...(mcp ? { mcp } : {}) })
       onCreated(r.token)
     } catch (e) { toast(failMsg(e), { kind: "error" }); setBusy(false) }
   }
@@ -134,6 +152,18 @@ function CreateToken({ onClose, onCreated }: { onClose: () => void, onCreated: (
             <label key={s.id} className="row"><input type="checkbox" className="checkbox" checked={scopes.includes(s.id)}
               onChange={(e) => setScopes(e.target.checked ? [...scopes, s.id] : scopes.filter((x) => x !== s.id))} /> {s.label}</label>
           ))}
+        </div>
+        <div className="field"><span className="field__label">AI agents</span>
+          <label className="row"><input type="checkbox" className="checkbox" checked={agent} onChange={(e) => setAgent(e.target.checked)} /> Allow AI agents (Claude and others)</label>
+          <span className="text-3">Lets an agent use this token through the MCP address. Encrypted notes and cards are never available to agents. This can't be changed later, so make a new token to change it.</span>
+          {agent && (
+            <div className="stack">
+              <label className="field"><span className="field__label">Only notes with these labels</span>
+                <input className="input" value={labels} placeholder="Any label. Or e.g. car, garage" onChange={(e) => setLabels(e.target.value)} /></label>
+              <label className="row"><input type="checkbox" className="checkbox" checked={allowLocked} onChange={(e) => setAllowLocked(e.target.checked)} /> Include locked notes</label>
+              <label className="row"><input type="checkbox" className="checkbox" checked={allowShared} onChange={(e) => setAllowShared(e.target.checked)} /> Include shared notes</label>
+            </div>
+          )}
         </div>
       </div>
       <div className="modal__actions">

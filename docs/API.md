@@ -33,6 +33,8 @@ Authorization: Bearer nts_…
 
 A token acts as you: it can see exactly the notes you can see in the app (yours, ones shared with you, and ones in your groups), and nothing else.
 
+AI agents don't use this API. They connect to the MCP server with a token made for it: see [MCP.md](MCP.md).
+
 ## Requests and responses
 
 - Bodies are JSON, up to 256 KB.

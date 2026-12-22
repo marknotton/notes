@@ -57,6 +57,12 @@ export async function call<Req, Res>(name: string, data: Req): Promise<Res> {
 }
 
 /** The public base URL of the REST API, for the docs and the tokens panel */
+/** Where AI agents connect (the MCP server) */
+export function mcpUrl() {
+  if (useEmulators) return `http://127.0.0.1:5001/${config.projectId}/${REGION}/mcp`
+  return `https://${REGION}-${config.projectId}.cloudfunctions.net/mcp`
+}
+
 export function apiBaseUrl() {
   if (useEmulators) return `http://127.0.0.1:5001/${config.projectId}/${REGION}/api/v1`
   return `https://${REGION}-${config.projectId}.cloudfunctions.net/api/v1`

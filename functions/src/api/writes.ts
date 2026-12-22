@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto"
-import { FieldValue, type Firestore } from "firebase-admin/firestore"
+import { FieldValue, type Firestore, type Transaction } from "firebase-admin/firestore"
 import { MAX_GROUPS_PER_NOTE, RECENT_OPS, newNote, type Note } from "../../../shared/model"
 import { canAccess, myGroupIds } from "./access"
 import { fromDoc } from "./cache"
@@ -31,7 +31,13 @@ export async function checkGroups(db: Firestore, uid: string, groupIds: string[]
   if (bad.length) throw forbidden(`You're not in these groups: ${bad.join(", ")}`)
 }
 
-export async function createNote(db: Firestore, uid: string, partial: Partial<Note>, key: string | undefined): Promise<{ note: Note, created: boolean }> {
+/** Extra steps for a write, run inside its transaction (the MCP server writes its audit entry here) */
+export interface WriteHooks {
+  /** After the new state is worked out and before it is saved. `before` is null for a new note. Throw to cancel the write */
+  beforeWrite?: (tx: Transaction, before: Note | null, after: Note) => void
+}
+
+export async function createNote(db: Firestore, uid: string, partial: Partial<Note>, key: string | undefined, hooks?: WriteHooks): Promise<{ note: Note, created: boolean }> {
   const id = key ? createIdFrom(uid, key) : randomUUID()
   const opId = opIdFrom(key)
   const ref = db.doc(`notes/${id}`)
@@ -44,6 +50,7 @@ export async function createNote(db: Firestore, uid: string, partial: Partial<No
     }
     const now = Date.now()
     const note = newNote(id, { ...partial, ownerUid: uid, readers: [uid], sharedWith: [], people: {}, rev: 1, recentOps: [opId], createdAt: now, updatedAt: now, updatedBy: uid })
+    hooks?.beforeWrite?.(tx, null, note)
     tx.set(ref, toDoc(note))
     return { note, created: true }
   })
@@ -52,7 +59,7 @@ export async function createNote(db: Firestore, uid: string, partial: Partial<No
 export type Change = (n: Note) => Partial<Note>
 
 /** Applies a change to a note you can access, in a transaction */
-export async function changeNote(db: Firestore, uid: string, id: string, change: Change, key: string | undefined, opts: { content?: boolean } = { content: true }): Promise<Note> {
+export async function changeNote(db: Firestore, uid: string, id: string, change: Change, key: string | undefined, opts: { content?: boolean } = { content: true }, hooks?: WriteHooks): Promise<Note> {
   const opId = opIdFrom(key)
   const ref = db.doc(`notes/${id}`)
   return db.runTransaction(async (tx) => {
@@ -73,6 +80,7 @@ export async function changeNote(db: Firestore, uid: string, id: string, change:
       updatedAt: Date.now(),
       updatedBy: uid
     }
+    hooks?.beforeWrite?.(tx, cur, next)
     tx.set(ref, toDoc(next))
     return next
   })
