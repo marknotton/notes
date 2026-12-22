@@ -32,7 +32,8 @@ export default defineConfig(async () => ({
       input: {
         main: "index.html",
         invite: "invite/index.html",
-        authNative: "auth/native/index.html"
+        authNative: "auth/native/index.html",
+        privacy: "privacy/index.html"
       }
     }
   },
