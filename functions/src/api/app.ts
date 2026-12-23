@@ -46,7 +46,8 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
       }
       const snap = await db.doc(`apiTokens/${parsed.id}`).get()
       const t = snap.data() as TokenDoc | undefined
-      if (!t || t.revokedAt || !secretMatches(parsed.secret, t.hash)) {
+      // Tokens made by connecting an app (OAuth) are for the MCP server only
+      if (!t || t.revokedAt || t.oauthGrantId || !secretMatches(parsed.secret, t.hash)) {
         const wait = badTokens.take(ip)
         if (wait) res.setHeader("Retry-After", String(wait))
         throw new ApiError(401, "unauthorised", "That token isn't valid, or it was revoked")

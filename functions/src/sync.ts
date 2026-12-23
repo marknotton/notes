@@ -32,6 +32,17 @@ export const dailyCleanup = onSchedule({ schedule: "every day 03:15", timeZone: 
   await batch.commit()
   // Who includes whom: repairs the index, and fills it for notes written before it existed
   await rebuildIncludeIndex().catch((e) => console.error("include index", e))
+  // Finished OAuth sign-ins, and the short-lived tokens connected apps made
+  for (const col of ["oauthRequests", "oauthCodes"]) {
+    const old = await db.collection(col).where("expireAt", "<", Timestamp.fromMillis(Date.now() - DAY)).limit(500).get()
+    const b = db.batch()
+    old.docs.forEach((d) => b.delete(d.ref))
+    await b.commit()
+  }
+  const oldTokens = await db.collection("apiTokens").where("expiresAt", "<", Timestamp.fromMillis(Date.now() - DAY)).limit(500).get()
+  const b3 = db.batch()
+  oldTokens.docs.forEach((d) => b3.delete(d.ref))
+  await b3.commit()
   // Old link previews
   const stale = await db.collection("unfurlCache").where("fetchedAt", "<", Date.now() - 7 * DAY).limit(500).get()
   const b2 = db.batch()

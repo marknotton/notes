@@ -20,10 +20,11 @@ const SCOPES = [
 ] as const
 
 interface McpInfo { labels: string[] | null, allowLocked: boolean, allowShared: boolean }
-interface TokenRow { id: string, name: string, scopes: string[], mcp?: McpInfo | null, prefix: string, createdAt: Timestamp | null, lastUsedAt: Timestamp | null, revokedAt: Timestamp | null }
+interface AppRow { id: string, name: string, host: string, scopes: string[], mcp: McpInfo, createdAt: number | null, lastUsedAt: number | null }
+interface TokenRow { id: string, name: string, scopes: string[], mcp?: McpInfo | null, oauthGrantId?: string, prefix: string, createdAt: Timestamp | null, lastUsedAt: Timestamp | null, revokedAt: Timestamp | null }
 interface HookRow { id: string, url: string, events: string[], active: boolean, lastStatus?: number, failures?: number }
 
-const when = (t: Timestamp | null) => (t ? t.toDate().toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "never")
+const when = (t: Timestamp | number | null) => (t ? (typeof t === "number" ? new Date(t) : t.toDate()).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "never")
 const mcpSummary = (m: McpInfo) => [
   m.labels?.length ? `Only notes labelled ${m.labels.join(", ")}` : "Any label",
   m.allowLocked ? "locked notes allowed" : "no locked notes",
@@ -36,16 +37,24 @@ const failMsg = (e: unknown) => (e instanceof Error ? e.message.replace(/^Fireba
 export function ApiPanel({ user, dialogs }: { user: User, dialogs: ReturnType<typeof useDialogs> }) {
   const [tokens, setTokens] = useState<TokenRow[]>([])
   const [hooks, setHooks] = useState<HookRow[]>([])
+  const [apps, setApps] = useState<AppRow[]>([])
   const [creating, setCreating] = useState(false)
   const [newToken, setNewToken] = useState<string | null>(null)
 
   useEffect(() => {
     const { db } = firebase()
     const a = onSnapshot(query(collection(db, "apiTokens"), where("uid", "==", user.uid)),
-      (s) => setTokens(s.docs.map((d) => ({ id: d.id, ...d.data() }) as TokenRow).filter((t) => !t.revokedAt).sort((x, y) => (y.createdAt?.toMillis() ?? 0) - (x.createdAt?.toMillis() ?? 0))), () => {})
+      (s) => setTokens(s.docs.map((d) => ({ id: d.id, ...d.data() }) as TokenRow).filter((t) => !t.revokedAt && !t.oauthGrantId).sort((x, y) => (y.createdAt?.toMillis() ?? 0) - (x.createdAt?.toMillis() ?? 0))), () => {})
     const b = onSnapshot(collection(db, "users", user.uid, "webhooks"), (s) => setHooks(s.docs.map((d) => ({ id: d.id, ...d.data() }) as HookRow)), () => {})
     return () => { a(); b() }
   }, [user.uid])
+
+  const loadApps = () => call<Record<string, never>, { apps: AppRow[] }>("listConnectedApps", {}).then((r) => setApps(r.apps), () => {})
+  useEffect(() => { void loadApps() }, [user.uid])
+  const disconnect = async (a: AppRow) => {
+    const ok = await dialogs.confirm({ title: `Disconnect “${a.name}”?`, body: "It stops working straight away and has to ask you again to reconnect.", confirmLabel: "Disconnect", danger: true })
+    if (ok) call("revokeConnectedApp", { id: a.id }).then(() => { toast("Disconnected"); void loadApps() }, (e) => toast(failMsg(e), { kind: "error" }))
+  }
 
   const revoke = async (t: TokenRow) => {
     const ok = await dialogs.confirm({ title: `Revoke “${t.name}”?`, body: "Anything using this token stops working straight away. This can't be undone.", confirmLabel: "Revoke", danger: true })
@@ -76,7 +85,7 @@ export function ApiPanel({ user, dialogs }: { user: User, dialogs: ReturnType<ty
         {" "}<button className="btn btn--ghost btn--sm" onClick={() => void copyText(apiBaseUrl()).then(() => toast("Copied"))}><IconCopy /> Copy</button></p>
       <p className="text-3">AI agents (Claude and others) connect to <code className="inline-code">{mcpUrl()}</code>
         {" "}<button className="btn btn--ghost btn--sm" onClick={() => void copyText(mcpUrl()).then(() => toast("Copied"))}><IconCopy /> Copy</button>
-        {" "}with a token that has “Allow AI agents” ticked.</p>
+        {" "}Add it as a connector in Claude and sign in when asked, or use a token with “Allow AI agents” ticked.</p>
       <p><button className="btn btn--ghost btn--sm" onClick={() => void openExternal(`${REPO_URL}/blob/main/docs/home-assistant.md`)}>Home Assistant guide</button>
         <button className="btn btn--ghost btn--sm" onClick={() => void openExternal(`${REPO_URL}/blob/main/docs/API.md`)}>API reference</button>
         <button className="btn btn--ghost btn--sm" onClick={() => void openExternal(`${REPO_URL}/blob/main/docs/MCP.md`)}>AI agents guide</button></p>
@@ -90,6 +99,18 @@ export function ApiPanel({ user, dialogs }: { user: User, dialogs: ReturnType<ty
             <span className="text-3">{t.scopes.map((s) => SCOPES.find((x) => x.id === s)?.label ?? s).join(", ")} · made {when(t.createdAt)} · last used {when(t.lastUsedAt)}</span>
             {t.mcp && <span className="text-3">{mcpSummary(t.mcp)}</span>}</div>
           <button className="btn btn--ghost btn--sm" onClick={() => void revoke(t)}>Revoke</button>
+        </div>
+      ))}
+
+      <div className="row"><div className="panel__label">Connected apps</div></div>
+      <p className="text-3">Apps you've signed in to Notes from, such as Claude. Disconnecting one signs it out at once.</p>
+      {apps.length === 0 && <p className="text-3">No apps connected.</p>}
+      {apps.map((a) => (
+        <div key={a.id} className="settings__row">
+          <div><span><IconKey /> {a.name} <code className="inline-code">{a.host}</code></span>
+            <span className="text-3">{a.scopes.includes("notes:write") ? "Read and change notes" : "Read notes"} · connected {when(a.createdAt)} · last used {when(a.lastUsedAt)}</span>
+            <span className="text-3">{mcpSummary(a.mcp)}</span></div>
+          <button className="btn btn--ghost btn--sm" onClick={() => void disconnect(a)}>Disconnect</button>
         </div>
       ))}
 

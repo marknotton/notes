@@ -4,7 +4,17 @@ Notes has an MCP server, so Claude and other AI agents can find and change notes
 
 Address: `https://europe-west2-notes-16f97.cloudfunctions.net/mcp` (also shown in **Settings > API**).
 
-## Connecting
+## Connecting by signing in (OAuth)
+
+The easy way. In Claude, add a custom connector with the address above and nothing else. Claude finds the sign-in details itself, opens Notes (`/?connect=…`), you sign in, choose what it may do (read or read and write, label limit, locked and shared notes) and press **Connect**. Settings > API > **Connected apps** lists what's connected and **Disconnect** signs one out at once.
+
+How it works: Notes is its own OAuth 2.1 server (function `oauth`, same host as `mcp`). Apps register themselves (dynamic client registration, public clients only, https or localhost redirects), PKCE `S256` is required, and the code is single-use and lasts 5 minutes. Access tokens last an hour (they are `nts_` tokens with `oauthGrantId` and `expiresAt`, MCP only: the REST API refuses them). Refresh tokens (`ntr_…`) rotate on every use; presenting an old one, or reusing a code, signs the whole connection out. A connection unused for 90 days expires. Limits you chose at approval apply exactly like a token's.
+
+Data (all invisible to the app, no security rule matches): `oauthClients`, `oauthRequests`, `oauthCodes`, `oauthGrants`. The daily cleanup removes finished requests, codes and expired access tokens. Endpoints: `/oauth/register`, `/authorize`, `/token`, `/revoke`, and metadata at `/oauth/.well-known/oauth-authorization-server` (also `openid-configuration`). The MCP address serves `/.well-known/oauth-protected-resource` and answers 401 with a `WWW-Authenticate` pointer to it.
+
+Not built: ChatGPT-specific steps (it should work through the same flow, untested), consent screens that remember choices, scopes beyond read and write.
+
+## Connecting with a token
 
 1. **Settings > API > New token.** Tick the permissions, then **Allow AI agents**. Optionally limit it to some labels, and say whether locked or shared notes are included.
 2. Copy the token (shown once).
@@ -61,4 +71,4 @@ Uses the official `@modelcontextprotocol/server` SDK, one JSON-RPC message per P
 
 ## Deploying
 
-From the NAS: `yarn --cwd functions add @modelcontextprotocol/server @modelcontextprotocol/node` (commit `functions/yarn.lock`), then `firebase deploy --only functions:mcp,functions:createApiToken`. Deploy `createApiToken` before using the new Settings option, otherwise the old function quietly drops the AI agents setting.
+From the NAS: `yarn --cwd functions add @modelcontextprotocol/server @modelcontextprotocol/node` (commit `functions/yarn.lock`), then `firebase deploy --only functions:mcp,functions:createApiToken,functions:oauth,functions:getConnectRequest,functions:approveConnect,functions:denyConnect,functions:listConnectedApps,functions:revokeConnectedApp,functions:dailyCleanup`. Deploy `createApiToken` before using the new Settings option, otherwise the old function quietly drops the AI agents setting.

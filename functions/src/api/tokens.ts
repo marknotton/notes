@@ -18,6 +18,9 @@ export interface TokenDoc {
   lastUsedAt: FirebaseFirestore.Timestamp | null
   revokedAt: FirebaseFirestore.Timestamp | null
   /** Set only when the token was made with "Allow AI agents". Without it the token never works with the MCP server */
+  /** Set on the short-lived access tokens made when an app is connected with OAuth. They only work with the MCP server */
+  oauthGrantId?: string
+  expiresAt?: FirebaseFirestore.Timestamp
   mcp?: { enabled: true, labels: string[] | null, allowLocked: boolean, allowShared: boolean }
 }
 

@@ -18,6 +18,7 @@ import { uuid } from "./lib/store/noteStore"
 import { Board, type BoardHooks } from "./notes/Board"
 import { AccountPanel } from "./account/AccountPanel"
 import { ApiPanel } from "./account/ApiPanel"
+import { ConnectDialog } from "./account/ConnectDialog"
 import { SignInDialog } from "./account/SignInDialog"
 import { SyncChip, syncText } from "./account/SyncChip"
 import { useSession } from "./account/useSession"
@@ -77,6 +78,17 @@ export default function App() {
     if (!user) { setShowSignIn(true); toast("Sign in with the email address the invitation was sent to") }
     else if (!user.emailVerified) toast("Verify your email address to see your invitation. Check your inbox")
   }, [ready, user])
+
+  // /?connect=… from an app asking to be connected (Claude and others): sign in, then approve
+  const [connectId, setConnectId] = useState<string | null>(null)
+  useEffect(() => {
+    if (!ready) return
+    const id = new URLSearchParams(location.search).get("connect")
+    if (!id) return
+    history.replaceState(null, "", location.pathname)
+    setConnectId(id)
+    if (firebaseConfigured && !user) { setShowSignIn(true); toast("Sign in to connect the app") }
+  }, [ready]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => listenForCommands(), [])
   useEffect(() => { startGlobalSync() }, [])
@@ -185,6 +197,7 @@ export default function App() {
         openRequest={openRequest} clearOpenRequest={() => setOpenRequest(null)} />
 
       {showSettings && <SettingsDialog settings={settings} update={update} onClose={() => setShowSettings(false)} extraTabs={extraTabs} initialTab={showSettings} onAbout={() => { setShowSettings(false); setShowAbout(true) }} />}
+      {connectId && user && <ConnectDialog requestId={connectId} onClose={() => setConnectId(null)} />}
       {showSignIn && <SignInDialog onClose={() => setShowSignIn(false)} />}
       {showGroups && user && <GroupsDialog user={user} groups={groups} outgoing={outgoing} dialogs={dialogs} onClose={() => setShowGroups(false)} />}
       {sharing && user && <ShareDialog user={user} store={store} noteId={sharing} groups={groups} outgoing={outgoing} dialogs={dialogs}

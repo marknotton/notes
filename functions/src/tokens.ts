@@ -24,8 +24,9 @@ export const createApiToken = onCall(async (req) => {
   const parsed = Create.safeParse(req.data)
   if (!parsed.success) throw new HttpsError("invalid-argument", "Give the token a name and at least one permission")
   const { name, scopes, mcp } = parsed.data
-  const live = await db.collection("apiTokens").where("uid", "==", uid).where("revokedAt", "==", null).count().get()
-  if (live.data().count >= MAX_TOKENS) throw new HttpsError("resource-exhausted", `You can have up to ${MAX_TOKENS} tokens. Revoke one you don't use`)
+  // Connected apps' short-lived tokens aren't the person's own tokens, so they don't count
+  const live = (await db.collection("apiTokens").where("uid", "==", uid).where("revokedAt", "==", null).select("oauthGrantId").get()).docs.filter((d) => !d.get("oauthGrantId"))
+  if (live.length >= MAX_TOKENS) throw new HttpsError("resource-exhausted", `You can have up to ${MAX_TOKENS} tokens. Revoke one you don't use`)
   const { id, secret, token } = newToken()
   await db.doc(`apiTokens/${id}`).set({
     uid, name, scopes: [...new Set(scopes)], hash: hashSecret(secret), prefix: token.slice(0, 12),

@@ -5,6 +5,7 @@ import { originValidation, toNodeHandler } from "@modelcontextprotocol/node"
 import { NotesCache } from "../api/cache"
 import { RateLimiter } from "../api/ratelimit"
 import { bearer, parseToken, secretMatches, type TokenDoc } from "../api/tokens"
+import { MCP_URL, OAUTH_ISSUER, OAUTH_SCOPES } from "../oauth/config"
 import { allowedOriginHosts } from "./origin"
 import { grantFrom, type McpGrant } from "./scope"
 import { buildServer, type Who } from "./tools"
@@ -23,7 +24,7 @@ const rpcError = (res: Response, status: number, code: number, message: string) 
   res.status(status).json({ jsonrpc: "2.0", error: { code, message }, id: null })
 }
 
-export function createMcpApp(db: Firestore, opts: { originHosts?: string[], perMinute?: number, writesPerMinute?: number } = {}) {
+export function createMcpApp(db: Firestore, opts: { originHosts?: string[], perMinute?: number, writesPerMinute?: number, publicUrl?: string, issuer?: string } = {}) {
   const app = express()
   const cache = new NotesCache(db)
   const limiter = new RateLimiter(opts.perMinute ?? 60)
@@ -32,9 +33,20 @@ export function createMcpApp(db: Firestore, opts: { originHosts?: string[], perM
   app.disable("x-powered-by")
   app.set("trust proxy", true)
 
+  const publicUrl = opts.publicUrl ?? MCP_URL()
+  const issuer = opts.issuer ?? OAUTH_ISSUER()
+  const metadataUrl = `${publicUrl}/.well-known/oauth-protected-resource`
+  const challenge = `Bearer resource_metadata="${metadataUrl}"`
+
   const handler = createMcpHandler((ctx) => buildServer({ db, cache, writes }, ctx.authInfo?.extra as unknown as Who), { legacy: "stateless", responseMode: "json" })
   const node = toNodeHandler(handler)
   const origin = originValidation(opts.originHosts ?? allowedOriginHosts())
+
+  // Tells an agent where to sign in (RFC 9728). Public: it only names the OAuth server
+  app.get("/.well-known/oauth-protected-resource", (_req: Request, res: Response) => {
+    res.setHeader("Access-Control-Allow-Origin", "*")
+    res.json({ resource: publicUrl, authorization_servers: [issuer], scopes_supported: [...OAUTH_SCOPES], bearer_methods_supported: ["header"] })
+  })
 
   app.use((req: Request, res: Response, next: NextFunction) => {
     res.on("finish", () => {
@@ -62,15 +74,16 @@ export function createMcpApp(db: Firestore, opts: { originHosts?: string[], perM
       if (!parsed) {
         const wait = badTokens.take(ip)
         if (wait) { res.setHeader("Retry-After", String(wait)); return rpcError(res, 429, -32000, "Too many requests with a missing or invalid token") }
-        res.setHeader("WWW-Authenticate", "Bearer")
+        res.setHeader("WWW-Authenticate", challenge)
         return rpcError(res, 401, -32001, "Send your API token as: Authorization: Bearer nts_…")
       }
       const snap = await db.doc(`apiTokens/${parsed.id}`).get()
       const t = snap.data() as TokenDocMcp | undefined
-      if (!t || t.revokedAt || !secretMatches(parsed.secret, t.hash)) {
+      const expired = !!t?.expiresAt && t.expiresAt.toMillis() < Date.now()
+      if (!t || t.revokedAt || expired || !secretMatches(parsed.secret, t.hash)) {
         const wait = badTokens.take(ip)
         if (wait) res.setHeader("Retry-After", String(wait))
-        res.setHeader("WWW-Authenticate", "Bearer")
+        res.setHeader("WWW-Authenticate", challenge)
         return rpcError(res, 401, -32001, "That token isn't valid, or it was revoked")
       }
       const grant = grantFrom(t.mcp)
