@@ -3,7 +3,7 @@ import { FieldValue, Timestamp, type Firestore } from "firebase-admin/firestore"
 import { hashSecret, newToken, secretMatches } from "../api/tokens"
 import type { McpGrant } from "../mcp/scope"
 import { ACCESS_TTL_MS, CODE_TTL_MS, MAX_CLIENTS, MAX_GRANTS_PER_USER, OAUTH_SCOPES, REFRESH_IDLE_MS, REQUEST_TTL_MS, type OAuthScope } from "./config"
-import { cleanName, pkceMatches, redirectMatches, validChallenge, validRedirectUri, withParams } from "./pure"
+import { cleanName, parseRefresh, pkceMatches, redirectMatches, validChallenge, validRedirectUri, withParams } from "./pure"
 
 // ── The OAuth flow, against Firestore ─────────────────────────────────────────
 // oauthClients/{id}      apps that registered themselves (public clients)
@@ -144,7 +144,8 @@ export async function exchangeCode(db: Firestore, p: { code?: unknown, client_id
   if (typeof p.code !== "string" || typeof p.code_verifier !== "string") throw new OAuthError("invalid_request", "code and code_verifier are required")
   if (p.resource !== undefined && (typeof p.resource !== "string" || p.resource.replace(/\/$/, "") !== mcpUrl.replace(/\/$/, ""))) throw new OAuthError("invalid_target", "That resource isn't this server")
   const ref = db.doc(`oauthCodes/${sha(p.code)}`)
-  const grantId = `g_${rand(12)}`
+  // Letters and digits only, so the id can be told apart from the secret in ntr_<id>_<secret>
+  const grantId = `g_${rand(12).replace(/[-_]/g, "x")}`
   const refreshSecret = rand(32)
   let out: ReturnType<typeof tokenResponse> | null = null
   let replayOf: string | null = null
@@ -171,10 +172,6 @@ export async function exchangeCode(db: Firestore, p: { code?: unknown, client_id
   return out!
 }
 
-const parseRefresh = (raw: unknown) => {
-  const m = /^ntr_(g_[\w-]{8,24})_([\w-]{32,60})$/.exec(typeof raw === "string" ? raw : "")
-  return m ? { grantId: m[1], secret: m[2] } : null
-}
 
 export async function refresh(db: Firestore, p: { refresh_token?: unknown, client_id?: unknown }) {
   const c = await client(db, p.client_id)
@@ -207,7 +204,11 @@ export async function refresh(db: Firestore, p: { refresh_token?: unknown, clien
 
 /** Signs an app out: the grant and every access token it made stop working at once */
 export async function revokeGrant(db: Firestore, grantId: string) {
-  await db.doc(`oauthGrants/${grantId}`).set({ revokedAt: FieldValue.serverTimestamp() }, { merge: true })
+  const ref = db.doc(`oauthGrants/${grantId}`)
+  const current = (await ref.get()).data()
+  await ref.set({ revokedAt: FieldValue.serverTimestamp() }, { merge: true })
+  // The current access token directly, then anything else the grant made. (The MCP server also checks the grant itself, so this is belt and braces)
+  if (current?.accessTokenId) await db.doc(`apiTokens/${current.accessTokenId}`).set({ revokedAt: FieldValue.serverTimestamp() }, { merge: true })
   const live = await db.collection("apiTokens").where("oauthGrantId", "==", grantId).where("revokedAt", "==", null).get()
   await Promise.all(live.docs.map((d) => d.ref.update({ revokedAt: FieldValue.serverTimestamp() })))
 }

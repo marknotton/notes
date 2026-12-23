@@ -47,3 +47,9 @@ export function withParams(base: string, params: Record<string, string | undefin
   for (const [k, v] of Object.entries(params)) if (v !== undefined) u.searchParams.set(k, v)
   return u.toString()
 }
+
+/** ntr_<grantId>_<secret>. The id is letters and digits only, so a `_` or `-` inside the secret can't shift the split */
+export function parseRefresh(raw: unknown): { grantId: string, secret: string } | null {
+  const m = /^ntr_(g_[A-Za-z0-9]{16})_([A-Za-z0-9_-]{43})$/.exec(typeof raw === "string" ? raw : "")
+  return m ? { grantId: m[1], secret: m[2] } : null
+}

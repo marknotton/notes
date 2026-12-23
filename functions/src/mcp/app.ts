@@ -86,6 +86,14 @@ export function createMcpApp(db: Firestore, opts: { originHosts?: string[], perM
         res.setHeader("WWW-Authenticate", challenge)
         return rpcError(res, 401, -32001, "That token isn't valid, or it was revoked")
       }
+      // A connected app's token is only good while its connection is, and only the newest one the connection made
+      if (t.oauthGrantId) {
+        const g = (await db.doc(`oauthGrants/${t.oauthGrantId}`).get()).data()
+        if (!g || g.revokedAt || g.accessTokenId !== parsed.id) {
+          res.setHeader("WWW-Authenticate", challenge)
+          return rpcError(res, 401, -32001, "That connection was ended or the token was replaced")
+        }
+      }
       const grant = grantFrom(t.mcp)
       if (!grant) return rpcError(res, 403, -32002, "This token wasn't made for AI agents. Create a new one in Settings > API and tick “Allow AI agents”")
       const wait = limiter.take(parsed.id)

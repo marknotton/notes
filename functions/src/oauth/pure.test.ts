@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { describe, expect, it } from "vitest"
-import { cleanName, pkceMatches, redirectMatches, validChallenge, validRedirectUri, withParams } from "./pure"
+import { cleanName, parseRefresh, pkceMatches, redirectMatches, validChallenge, validRedirectUri, withParams } from "./pure"
 
 const verifier = "a".repeat(50)
 const challenge = createHash("sha256").update(verifier).digest("base64url")
@@ -38,4 +38,16 @@ it("trims client names", () => {
   expect(cleanName("  <b>Claude</b>\n\n  Desktop ")).toBe("b Claude /b Desktop")
   expect(cleanName(undefined)).toBe("An app")
   expect(cleanName("x".repeat(200)).length).toBe(60)
+})
+
+describe("refresh tokens", () => {
+  it("split the same way whatever characters the secret holds", () => {
+    const id = "g_AbCdEfGh12345678"
+    for (const secret of ["a".repeat(43), "_".repeat(43), "-".repeat(43), "a_b-".repeat(10) + "abc", `x${"_".repeat(41)}y`]) {
+      expect(parseRefresh(`ntr_${id}_${secret}`)).toEqual({ grantId: id, secret })
+    }
+    expect(parseRefresh(`ntr_${id}_short`)).toBeNull()
+    expect(parseRefresh("nts_whatever")).toBeNull()
+    expect(parseRefresh(undefined)).toBeNull()
+  })
 })
