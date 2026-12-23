@@ -61,6 +61,18 @@ service cloud.firestore {
         );
 
       allow delete: if false;
+
+      // Who's typing: one tiny doc per person, holding a name and a time, never note text
+      match /presence/{who} {
+        allow read: if signedIn() && canAccess(get(/databases/$(database)/documents/notes/$(noteId)).data);
+        allow create, update: if signedIn() && who == uid()
+          && canAccess(get(/databases/$(database)/documents/notes/$(noteId)).data)
+          && request.resource.data.keys().hasOnly(["uid", "name", "typingAt"])
+          && request.resource.data.uid == uid()
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80
+          && request.resource.data.typingAt == request.time;
+        allow delete: if signedIn() && who == uid();
+      }
     }
 
     /** Groups newly added to a note must be ones the owner belongs to */

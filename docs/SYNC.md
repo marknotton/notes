@@ -46,6 +46,10 @@ The note's order of events comes from the server's `rev` and its commit time (`s
 
 One live query listens for notes where `readers` contains you and `serverUpdatedAt` is at or after the saved cursor. The cursor is the server's own commit time, so receiving doesn't depend on your clock either. A note with unsent local changes is merged rather than overwritten.
 
+## Typing in shared notes
+
+While a shared note is open and you're typing, the app writes `notes/{id}/presence/{uid}` (your first name and a server time, at most every 3 seconds; never note text) and deletes it on close. Others with the note open see "Sam is typing…" in the editor's status line for a few seconds after a fresh stamp arrives (`src/lib/presence.ts`; clocks aren't compared). If someone else's save arrives while you have unsaved edits, it's merged into your open note straight away, unless you both changed the text (then the old "Changed on another device" flow applies). Needs the Firestore rules deployed.
+
 ## Losing access
 
 - **Removed from a group or share**: the note leaves your live query, and the device checks whether it can still read it. If not, it's removed locally.
