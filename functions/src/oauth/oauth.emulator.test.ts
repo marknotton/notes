@@ -192,7 +192,9 @@ describe("refreshing and ending a connection", () => {
     expect((await token({ grant_type: "refresh_token", client_id: clientId, refresh_token: t1.refresh_token })).body.error).toBe("invalid_grant")
     expect((await mcpList(t2.access_token)).status).toBe(401)
     expect((await token({ grant_type: "refresh_token", client_id: clientId, refresh_token: t2.refresh_token })).body.error).toBe("invalid_grant")
-    expect(await listGrants(db, MARK)).toHaveLength(0)
+    // This connection is gone from the list (checked by its own id, so a leftover from another test can't fail it)
+    const grantId = /^ntr_(g_[\w-]+)_/.exec(t1.refresh_token)![1]
+    expect((await listGrants(db, MARK)).map((g) => g.id)).not.toContain(grantId)
   })
   it("won't refresh for another client, or after a long idle", async () => {
     const { clientId, code } = await getCode()
