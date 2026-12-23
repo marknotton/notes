@@ -25,6 +25,8 @@ export interface ChecklistItem {
   /** Sort key: items sort by pos ascending. Reordering picks a value between neighbours */
   pos: number
   remindAt: number | null
+  /** A section heading: no tick box, never done, always top level */
+  heading?: boolean
   /**
    * Tombstone. Deleted items stay in the array (marked, no text) so a
    * three-way merge can't bring them back from another device's copy.
@@ -236,7 +238,7 @@ export const liveItems = (items: ChecklistItem[]) =>
 export function normaliseNote(raw: Partial<Note> & { id: string }): Note {
   const n = newNote(raw.id, {}, raw.createdAt ?? 0)
   const out = { ...n, ...raw } as Note
-  out.items = Array.isArray(out.items) ? out.items.map((i, idx) => ({ id: String(i.id), text: String(i.text ?? ""), done: !!i.done, indent: clampIndent(i.indent), pos: typeof i.pos === "number" ? i.pos : idx, remindAt: i.remindAt ?? null, ...(i.deleted ? { deleted: true } : {}) })) : []
+  out.items = Array.isArray(out.items) ? out.items.map((i, idx) => ({ id: String(i.id), text: String(i.text ?? ""), done: !!i.done, indent: clampIndent(i.indent), pos: typeof i.pos === "number" ? i.pos : idx, remindAt: i.remindAt ?? null, ...(i.heading ? { heading: true } : {}), ...(i.deleted ? { deleted: true } : {}) })) : []
   for (const k of ["labels", "groupIds", "sharedWith", "readers", "recentOps", "attachments", "links"] as const) {
     if (!Array.isArray(out[k])) (out as unknown as Record<string, unknown>)[k] = []
   }

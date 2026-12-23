@@ -74,7 +74,7 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle
         {items.length > 0 && (
           <div className="rich rich--preview">
             <ul className="rich__tasks">
-              {items.map((i) => <li key={i.id} className={i.done ? "is-done" : ""} style={{ marginLeft: `${i.indent * 1.25}em` }}><span className="rich__tick" aria-hidden>{i.done ? "☑" : "☐"}</span><div><Linkified text={i.text} /></div></li>)}
+              {items.map((i) => i.heading ? <li key={i.id} className="rich__heading">{i.text}</li> : <li key={i.id} className={i.done ? "is-done" : ""} style={{ marginLeft: `${i.indent * 1.25}em` }}><span className="rich__tick" aria-hidden>{i.done ? "☑" : "☐"}</span><div><Linkified text={i.text} /></div></li>)}
             </ul>
           </div>
         )}

@@ -54,7 +54,7 @@ export function mergeSet(base: string[], local: string[], remote: string[]): str
   return [...out]
 }
 
-const ITEM_FIELDS = ["text", "done", "indent", "pos", "remindAt"] as const
+const ITEM_FIELDS = ["text", "done", "indent", "pos", "remindAt", "heading"] as const
 
 export function mergeItems(base: ChecklistItem[], local: ChecklistItem[], remote: ChecklistItem[]): ChecklistItem[] {
   const bm = new Map(base.map((i) => [i.id, i]))

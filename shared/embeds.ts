@@ -108,7 +108,14 @@ export function expandEmbeds(doc: RichNode | null | undefined, hostId: string, g
     if (ref.showTitle && title) out.push({ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: title }] })
     if (inner.type === "checklist") {
       const items = liveItems(inner.items).filter((i) => i.text.trim())
-      if (items.length) out.push({ type: "taskList", content: items.map((i) => ({ type: "taskItem", attrs: { checked: i.done }, content: [{ type: "paragraph", content: [{ type: "text", text: i.text }] }] })) })
+      // Headings split the list: a task list can only hold task items
+      let run: RichNode[] = []
+      const flush = () => { if (run.length) out.push({ type: "taskList", content: run }); run = [] }
+      for (const i of items) {
+        if (i.heading) { flush(); out.push({ type: "heading", attrs: { level: 3 }, content: [{ type: "text", text: i.text }] }) }
+        else run.push({ type: "taskItem", attrs: { checked: i.done }, content: [{ type: "paragraph", content: [{ type: "text", text: i.text }] }] })
+      }
+      flush()
     }
     out.push(...(expand(inner.body?.content, [...trail, inner.id]) ?? []))
     return out

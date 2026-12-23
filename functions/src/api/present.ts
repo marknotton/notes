@@ -66,7 +66,7 @@ export function present(n: Note, uid: string, fields: Fields = "full", format: F
     ...relations,
     expanded: ctx.expand,
     content: format === "tiptap" ? shown.body : format === "text" ? richToText(shown.body) : richToMarkdown(shown.body),
-    items: items.map((i) => ({ id: i.id, text: i.text, done: i.done, indent: i.indent, remindAt: iso(i.remindAt) })),
+    items: items.map((i) => ({ id: i.id, text: i.text, done: i.done, indent: i.indent, ...(i.heading ? { heading: true } : {}), remindAt: iso(i.remindAt) })),
     links: n.links.map((l) => ({ url: l.url, title: l.title ?? null })),
     asMarkdown: noteToMarkdown(shown),
     asText: noteToText(shown)

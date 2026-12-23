@@ -79,6 +79,18 @@ describe("mergeNotes", () => {
   })
 })
 
+describe("checklist headings", () => {
+  it("merges a heading toggle from one side", () => {
+    const b = [item("a", { pos: 0 })]
+    const out = mergeItems(b, [item("a", { pos: 0, heading: true })], b)
+    expect(out[0].heading).toBe(true)
+  })
+  it("exports headings as Markdown headings", () => {
+    const n = newNote("n", { type: "checklist", items: [item("h", { text: "Fruit", heading: true, pos: 0 }), item("a", { text: "Apples", pos: 1 })] }, 0)
+    expect(noteToMarkdown(n)).toBe("### Fruit\n- [ ] Apples")
+  })
+})
+
 describe("mergeItems", () => {
   it("merges different items edited on each side", () => {
     const b = [item("a"), item("b", { pos: 1 })]

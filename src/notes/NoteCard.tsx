@@ -41,7 +41,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
   const hidden = n.sensitivity !== "none" && !unlocked
   const items = liveItems(n.items).filter((i) => i.text.trim())
   const open = items.filter((i) => !i.done)
-  const ticked = items.length - open.length
+  const ticked = items.filter((i) => i.done).length
   const reminder = nextReminder(n)
   const bg = backgroundCss(n.background)
   const inBin = !!n.trashedAt
@@ -84,6 +84,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
         {n.bodyText && <RichPreview doc={n.body} maxBlocks={3} pictures={n.attachments} hostId={n.id} />}
         <ul className="card__checks">
           {open.slice(0, 8).map((i) => (
+            i.heading ? <li key={i.id} className="card__heading">{i.text}</li> :
             <li key={i.id} style={{ "--indent": i.indent } as React.CSSProperties}>
               <button className="card__check" role="checkbox" aria-checked={false} aria-label={`Tick ${i.text}`} onClick={stop(() => actions.toggleItem(n, i.id))}><IconCheckbox /></button>
               <span>{i.text ? <Linkified text={i.text} /> : " "}</span>

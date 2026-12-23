@@ -75,6 +75,7 @@ export const IconLogout = (p: P) => <Icon {...p}><path d="M6 13.5H3.5a1 1 0 0 1-
 export const IconDrag = (p: P) => <Icon {...p}><circle cx="6" cy="4" r=".9" fill="currentColor" stroke="none" /><circle cx="10" cy="4" r=".9" fill="currentColor" stroke="none" /><circle cx="6" cy="8" r=".9" fill="currentColor" stroke="none" /><circle cx="10" cy="8" r=".9" fill="currentColor" stroke="none" /><circle cx="6" cy="12" r=".9" fill="currentColor" stroke="none" /><circle cx="10" cy="12" r=".9" fill="currentColor" stroke="none" /></Icon>
 export const IconUndo = (p: P) => <Icon {...p}><path d="M5.5 3 2.5 6l3 3" /><path d="M2.5 6h7a4 4 0 0 1 0 8H7" /></Icon>
 export const IconRedo = (p: P) => <Icon {...p}><path d="m10.5 3 3 3-3 3" /><path d="M13.5 6h-7a4 4 0 0 0 0 8H9" /></Icon>
+export const IconHeading = (p: P) => <Icon {...p}><path d="M3.5 3v10M12.5 3v10M3.5 8h9" /></Icon>
 export const IconBold = (p: P) => <Icon {...p}><path d="M4.5 2.75h4.25a2.6 2.6 0 0 1 0 5.25H4.5zM4.5 8h5a2.6 2.6 0 0 1 0 5.25h-5z" /></Icon>
 export const IconItalic = (p: P) => <Icon {...p}><path d="M10 2.75 6 13.25M6.5 2.75h5M4.5 13.25h5" /></Icon>
 export const IconUnderline = (p: P) => <Icon {...p}><path d="M4.5 2.5v5a3.5 3.5 0 0 0 7 0v-5M3.5 13.75h9" /></Icon>

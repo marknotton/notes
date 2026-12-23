@@ -3,7 +3,7 @@ import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, us
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
 import { liveItems, type ChecklistItem } from "../../shared/model"
-import { IconBell, IconCheckbox, IconChevronDown, IconChevronRight, IconDrag, IconPlus, IconX } from "../icons"
+import { IconBell, IconCheckbox, IconChevronDown, IconChevronRight, IconDrag, IconHeading, IconPlus, IconX } from "../icons"
 import { uuid } from "../lib/store/noteStore"
 import { formatWhen } from "./format"
 import { useCommands } from "../lib/commands"
@@ -85,8 +85,9 @@ export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
     onChange(items.map((i) => (ids.has(i.id) ? { ...i, done: !item.done } : i)))
   }
 
-  const insertAfter = (after: ChecklistItem | null, text = "") => {
+  const insertAfter = (after: ChecklistItem | null, text = "", heading = false) => {
     const item = makeAfter(after, text)
+    if (heading) { item.heading = true; item.indent = 0 }
     onChange([...items, item])
   }
 
@@ -122,6 +123,7 @@ export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
       remove(item, true)
     } else if (e.key === "Tab") {
       e.preventDefault()
+      if (item.heading) return
       patch(item.id, { indent: Math.max(0, Math.min(2, item.indent + (e.shiftKey ? -1 : 1))) })
     } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       const list = item.done ? done : open
@@ -147,6 +149,7 @@ export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
     <Row key={item.id} item={item} inputRef={(el) => { if (el) refs.current.set(item.id, el); else refs.current.delete(item.id) }}
       onToggle={() => toggle(item)} onText={(text) => patch(item.id, { text }, true)} onKey={(e) => onKey(e, item)}
       onRemove={() => remove(item)}
+      onHeading={() => patch(item.id, item.heading ? { heading: false } : { heading: true, indent: 0, done: false, remindAt: null })}
       onReminder={async () => { const t = await onPickReminder(item.remindAt); if (t !== undefined) patch(item.id, { remindAt: t }) }} />
   )
 
@@ -159,6 +162,9 @@ export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
       </DndContext>
       <button type="button" className="checklist__add" onClick={() => insertAfter(open[open.length - 1] ?? null)}>
         <IconPlus /> List item
+      </button>
+      <button type="button" className="checklist__add checklist__add--heading" onClick={() => insertAfter(open[open.length - 1] ?? null, "", true)}>
+        <IconHeading /> Heading
       </button>
       {done.length > 0 && (
         <div className="checklist__done">
@@ -180,23 +186,27 @@ interface RowProps {
   onText: (t: string) => void
   onKey: (e: KeyboardEvent<HTMLInputElement>) => void
   onRemove: () => void
+  onHeading: () => void
   onReminder: () => void
 }
 
-function Row({ item, inputRef, onToggle, onText, onKey, onRemove, onReminder }: RowProps) {
+function Row({ item, inputRef, onToggle, onText, onKey, onRemove, onHeading, onReminder }: RowProps) {
   const sortable = useSortable({ id: item.id, disabled: item.done })
   const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition, "--indent": item.indent } as React.CSSProperties
   return (
-    <div ref={sortable.setNodeRef} style={style} className={`check${item.done ? " is-done" : ""}${sortable.isDragging ? " is-dragging" : ""}`}>
+    <div ref={sortable.setNodeRef} style={style} className={`check${item.done ? " is-done" : ""}${item.heading ? " is-heading" : ""}${sortable.isDragging ? " is-dragging" : ""}`}>
       {!item.done
         ? <span className="check__handle" {...sortable.attributes} {...sortable.listeners} aria-label="Drag to reorder"><IconDrag /></span>
         : <span className="check__handle" />}
-      <button type="button" className="check__box" role="checkbox" aria-checked={item.done} aria-label={item.done ? "Untick" : "Tick"} onClick={onToggle}>
-        <IconCheckbox checked={item.done} />
-      </button>
-      <input ref={inputRef} className="check__text" value={item.text} placeholder="List item" onChange={(e) => onText(e.target.value)} onKeyDown={onKey} />
-      {item.remindAt && <span className="pill check__when" title="Reminder"><IconBell width={11} height={11} /> {formatWhen(item.remindAt)}</span>}
-      <button type="button" className="btn btn--icon btn--sm check__act" aria-label="Reminder" title="Reminder" onClick={onReminder}><IconBell /></button>
+      {item.heading
+        ? <span className="check__box check__box--none" aria-hidden />
+        : <button type="button" className="check__box" role="checkbox" aria-checked={item.done} aria-label={item.done ? "Untick" : "Tick"} onClick={onToggle}>
+            <IconCheckbox checked={item.done} />
+          </button>}
+      <input ref={inputRef} className="check__text" value={item.text} placeholder={item.heading ? "Heading" : "List item"} aria-label={item.heading ? "Heading" : undefined} onChange={(e) => onText(e.target.value)} onKeyDown={onKey} />
+      {!item.heading && item.remindAt && <span className="pill check__when" title="Reminder"><IconBell width={11} height={11} /> {formatWhen(item.remindAt)}</span>}
+      {!item.done && <button type="button" className="btn btn--icon btn--sm check__act" aria-label={item.heading ? "Make list item" : "Make heading"} title={item.heading ? "Make list item" : "Make heading"} onClick={onHeading}><IconHeading /></button>}
+      {!item.heading && <button type="button" className="btn btn--icon btn--sm check__act" aria-label="Reminder" title="Reminder" onClick={onReminder}><IconBell /></button>}
       <button type="button" className="btn btn--icon btn--sm check__act" aria-label="Delete item" title="Delete item" onClick={onRemove}><IconX /></button>
     </div>
   )

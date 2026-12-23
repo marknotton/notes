@@ -608,6 +608,14 @@ html:has(.page) body { overflow: auto; }
 .check.is-done .check__box { color: var(--accent); }
 .check__text { flex: 1; min-width: 0; border: 0; background: none; padding: 6px 2px; outline: none; font-size: var(--fs-md); }
 .check.is-done .check__text { text-decoration: line-through; color: var(--text-3); }
+.check__box--none { width: 24px; height: 24px; }
+.check.is-heading { margin-top: 10px; }
+.check.is-heading:first-child { margin-top: 0; }
+.check.is-heading .check__text { font-weight: 700; }
+.checklist__add--heading { padding-top: 2px; }
+.card__checks .card__heading { display: block; padding-left: 0; font-weight: 700; margin-top: 4px; }
+.card__checks .card__heading:first-child { margin-top: 0; }
+.rich__tasks .rich__heading { display: block; font-weight: 700; margin-top: .5em; }
 .check__act { opacity: 0; }
 .check:hover .check__act, .check:focus-within .check__act { opacity: 1; }
 .check__when { flex: none; }
