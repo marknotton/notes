@@ -1,5 +1,9 @@
 # History
 
+## v0.4.0 (2026-12-23)
+
+- Variables, global variables, Google Photos picker, footer customiser, checklist headings and item menu, live typing in shared notes, and AI agent access (MCP).
+
 ## v0.3.2 (2026-12-21)
 
 - Groups explained with clearer sidebar and settings, included notes in the API, a Box block, a Lock button in the editor, backups as one JSON file, and softer page fades.
