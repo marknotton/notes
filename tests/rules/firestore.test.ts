@@ -206,3 +206,18 @@ describe("users and tokens", () => {
     await assertFails(getDoc(doc(as(MARK), "includedBy/n1")))
   })
 })
+
+describe("typing presence", () => {
+  const stamp = (uid: string) => ({ uid, name: "Lizzie", typingAt: serverTimestamp() })
+  it("people with access can write their own and read others'", async () => {
+    await assertSucceeds(setDoc(doc(as(LIZZIE), "notes/shopping/presence/lizzie"), stamp(LIZZIE)))
+    await assertSucceeds(getDocs(collection(as(MARK), "notes/shopping/presence")))
+    await assertSucceeds(deleteDoc(doc(as(LIZZIE), "notes/shopping/presence/lizzie")))
+  })
+  it("nobody writes as someone else, adds text, or uses a note they can't open", async () => {
+    await assertFails(setDoc(doc(as(LIZZIE), "notes/shopping/presence/mark"), stamp(MARK)))
+    await assertFails(setDoc(doc(as(LIZZIE), "notes/shopping/presence/lizzie"), { ...stamp(LIZZIE), body: "hi" }))
+    await assertFails(setDoc(doc(as(LIZZIE), "notes/roadmap/presence/lizzie"), stamp(LIZZIE)))
+    await assertFails(getDocs(collection(as(SAM), "notes/shopping/presence")))
+  })
+})

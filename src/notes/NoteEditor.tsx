@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
-import { contentDiffers, same } from "../../shared/merge"
+import { contentDiffers, mergeNotes, same } from "../../shared/merge"
+import { joinPresence, presenceAvailable, typingLabel } from "../lib/presence"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { repairRawMarkdown } from "../../shared/markdown"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
@@ -115,8 +116,14 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
       setDraft((d) => ({ ...d, rev: live.rev, recentOps: live.recentOps }))
       return
     }
-    if (!dirty) { setOriginal(live); setDraft(live); setRemoteChanged(false) }
-    else setRemoteChanged(true)
+    if (!dirty) { setOriginal(live); setDraft(live); setRemoteChanged(false); return }
+    // Our own edits are still unsaved: fold theirs in now, unless both of us changed the text
+    // (that stays for the save to settle, as it always did)
+    const m = mergeNotes(original, draftRef.current, live)
+    if (m.bodyConflict) { setRemoteChanged(true); return }
+    setOriginal(live)
+    setDraft(m.merged)
+    setRemoteChanged(false)
   }, [live]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const set = useCallback((p: Partial<Note>) => setDraft((d) => ({ ...d, ...p })), [])
@@ -170,6 +177,19 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
 
   const draftRef = useRef(draft); draftRef.current = draft
   const originalRef = useRef(original); originalRef.current = original
+
+  // Who else is typing (shared notes only)
+  const shared = note.sharedWith.length > 0 || note.groupIds.length > 0
+  const [typing, setTyping] = useState<string[]>([])
+  const presence = useRef<ReturnType<typeof joinPresence> | null>(null)
+  useEffect(() => {
+    if (!shared || !persisted.current || !presenceAvailable() || note.sensitivity === "encrypted") return
+    let p: ReturnType<typeof joinPresence> | null = null
+    try { p = joinPresence(note.id, setTyping) } catch { return }
+    presence.current = p
+    return () => { presence.current = null; p?.leave(); setTyping([]) }
+  }, [note.id, shared, original.rev > 0]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (dirty) presence.current?.ping() }, [draft, dirty])
 
   // Autosave a moment after typing stops
   useEffect(() => {
@@ -356,6 +376,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
 
   const bg = backgroundCss(draft.background)
   const statusText = state === "error" ? "Couldn't save"
+    : typing.length ? typingLabel(typing)
     : remoteChanged ? "Changed on another device. Merging when saved"
     : state === "saving" || (dirty && autosave) ? "Saving…"
     : dirty ? "Unsaved changes"
