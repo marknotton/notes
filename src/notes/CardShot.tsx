@@ -29,7 +29,7 @@ export function CardShot({ note: n, onReady }: { note: Note, onReady: (el: HTMLE
     return () => { live = false }
   }, [])
 
-  const items = liveItems(n.items).filter((i) => i.text.trim())
+  const items = liveItems(n.items).filter((i) => i.text.trim() || i.description)
   const bg = backgroundCss(n.background)
   const page = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() || "#ffffff"
   const pictured = featuredPictures(n).length > 0
@@ -48,7 +48,7 @@ export function CardShot({ note: n, onReady }: { note: Note, onReady: (el: HTMLE
             <EmbedTrail.Provider value={[n.id]}>
               <div className="rich rich--preview">
                 <ul className="rich__tasks">
-                  {items.map((i) => i.heading ? <li key={i.id} className="rich__heading">{i.text}</li> : <li key={i.id} className={i.done ? "is-done" : ""} style={{ marginLeft: `${i.indent * 1.25}em` }}><span className="rich__tick" aria-hidden>{i.done ? "☑" : "☐"}</span><div><Linkified text={i.text} /></div></li>)}
+                  {items.map((i) => i.heading ? <li key={i.id} className="rich__heading">{i.text}</li> : i.description ? <li key={i.id} className="rich__desc" style={{ marginLeft: `${i.indent * 1.25}em` }}><RichPreview doc={i.description} maxBlocks={Infinity} pictures={n.attachments} hostId={n.id} exact /></li> : <li key={i.id} className={i.done ? "is-done" : ""} style={{ marginLeft: `${i.indent * 1.25}em` }}><span className="rich__tick" aria-hidden>{i.done ? "☑" : "☐"}</span><div><Linkified text={i.text} /></div></li>)}
                 </ul>
               </div>
             </EmbedTrail.Provider>

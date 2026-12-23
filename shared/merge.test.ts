@@ -91,6 +91,19 @@ describe("checklist headings", () => {
   })
 })
 
+describe("checklist descriptions", () => {
+  const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Hello" }] }] }
+  it("merges a description edit from one side", () => {
+    const b = [item("a", { pos: 0 })]
+    const out = mergeItems(b, b, [item("a", { pos: 0, description: doc, text: "Hello" })])
+    expect(out[0].description).toEqual(doc)
+  })
+  it("exports descriptions inline", () => {
+    const n = newNote("n", { type: "checklist", items: [item("a", { text: "Apples", pos: 0 }), item("d", { text: "Hello", description: doc, indent: 1, pos: 1 })] }, 0)
+    expect(noteToMarkdown(n)).toBe("- [ ] Apples\n  Hello")
+  })
+})
+
 describe("mergeItems", () => {
   it("merges different items edited on each side", () => {
     const b = [item("a"), item("b", { pos: 1 })]

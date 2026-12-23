@@ -39,9 +39,9 @@ interface Props {
 
 export const NoteCard = memo(function NoteCard({ note: n, actions, selected, selecting, pending, unlocked, showMeta, groupNames }: Props) {
   const hidden = n.sensitivity !== "none" && !unlocked
-  const items = liveItems(n.items).filter((i) => i.text.trim())
+  const items = liveItems(n.items).filter((i) => i.text.trim() || i.description)
   const open = items.filter((i) => !i.done)
-  const ticked = items.filter((i) => i.done).length
+  const ticked = items.filter((i) => i.done && !i.description).length
   const reminder = nextReminder(n)
   const bg = backgroundCss(n.background)
   const inBin = !!n.trashedAt
@@ -85,6 +85,7 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
         <ul className="card__checks">
           {open.slice(0, 8).map((i) => (
             i.heading ? <li key={i.id} className="card__heading">{i.text}</li> :
+            i.description ? <li key={i.id} className="card__desc" style={{ "--indent": i.indent } as React.CSSProperties}><RichPreview doc={i.description} maxBlocks={2} pictures={n.attachments} hostId={n.id} /></li> :
             <li key={i.id} style={{ "--indent": i.indent } as React.CSSProperties}>
               <button className="card__check" role="checkbox" aria-checked={false} aria-label={`Tick ${i.text}`} onClick={stop(() => actions.toggleItem(n, i.id))}><IconCheckbox /></button>
               <span>{i.text ? <Linkified text={i.text} /> : " "}</span>

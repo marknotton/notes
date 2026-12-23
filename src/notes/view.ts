@@ -119,4 +119,4 @@ export function allLabels(notes: Note[], extra: string[] = []): string[] {
 }
 
 export const isEmptyNote = (n: Note) =>
-  !n.title.trim() && !n.bodyText.trim() && !liveItems(n.items).some((i) => i.text.trim()) && !n.attachments.length && !n.links.length
+  !n.title.trim() && !n.bodyText.trim() && !liveItems(n.items).some((i) => i.text.trim() || i.description) && !n.attachments.length && !n.links.length

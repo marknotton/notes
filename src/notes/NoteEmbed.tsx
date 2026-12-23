@@ -50,7 +50,7 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle
     )
   }
   const n = r.note
-  const items = liveItems(n.items).filter((i) => i.text.trim())
+  const items = liveItems(n.items).filter((i) => i.text.trim() || i.description)
   const pics = featuredPictures(n)
   const style = viewStyle(n, "injected", defaults)
   // Its title, or failing that the name it goes by in the outline, so a note with a sidebar heading but no title still has one
@@ -74,7 +74,7 @@ export function IncludedNote({ noteId, snapshot, showTitle, editing, onShowTitle
         {items.length > 0 && (
           <div className="rich rich--preview">
             <ul className="rich__tasks">
-              {items.map((i) => i.heading ? <li key={i.id} className="rich__heading">{i.text}</li> : <li key={i.id} className={i.done ? "is-done" : ""} style={{ marginLeft: `${i.indent * 1.25}em` }}><span className="rich__tick" aria-hidden>{i.done ? "☑" : "☐"}</span><div><Linkified text={i.text} /></div></li>)}
+              {items.map((i) => i.heading ? <li key={i.id} className="rich__heading">{i.text}</li> : i.description ? <li key={i.id} className="rich__desc" style={{ marginLeft: `${i.indent * 1.25}em` }}><RichPreview doc={i.description} maxBlocks={Infinity} pictures={n.attachments} varsOf={n.id} exact /></li> : <li key={i.id} className={i.done ? "is-done" : ""} style={{ marginLeft: `${i.indent * 1.25}em` }}><span className="rich__tick" aria-hidden>{i.done ? "☑" : "☐"}</span><div><Linkified text={i.text} /></div></li>)}
             </ul>
           </div>
         )}
