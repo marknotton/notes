@@ -1,12 +1,16 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from "react"
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
-import { liveItems, type ChecklistItem } from "../../shared/model"
-import { IconBell, IconCheckbox, IconChevronDown, IconChevronRight, IconDrag, IconHeading, IconPlus, IconX } from "../icons"
+import { liveItems, type ChecklistItem, type RichNode } from "../../shared/model"
+import { richToText } from "../../shared/text"
+import { IconBell, IconCheckbox, IconChevronDown, IconChevronRight, IconDrag, IconHeading, IconMore, IconPlus, IconText, IconList, IconX } from "../icons"
 import { uuid } from "../lib/store/noteStore"
 import { formatWhen } from "./format"
 import { useCommands } from "../lib/commands"
+import { Popover, usePopover } from "../components/Popover"
+import { RichEditor } from "./RichEditor"
+import type { VariableHostInfo } from "./Variable"
 
 // ── Checklist ─────────────────────────────────────────────────────────────────
 // Items keep a numeric `pos`; dragging sets a pos between the new neighbours,
@@ -17,9 +21,20 @@ interface Props {
   items: ChecklistItem[]
   onChange: (items: ChecklistItem[]) => void
   onPickReminder: (current: number | null) => Promise<number | null | undefined>
+  /** What a description needs to be a full rich-text editor (pictures, included notes, variable chips) */
+  rich: {
+    promptForLink: (current: string) => Promise<string | null>
+    onImages?: (files: File[]) => Promise<{ id: string, name: string }[]>
+    onIncludeNotes?: () => Promise<{ id: string, title: string }[]>
+    variables?: VariableHostInfo
+    toolbarHost?: HTMLElement | null
+  }
 }
 
-export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
+const docOf = (text: string): RichNode => ({ type: "doc", content: [{ type: "paragraph", ...(text ? { content: [{ type: "text", text }] } : {}) }] })
+type Kind = "item" | "heading" | "description"
+
+export function Checklist({ items, onChange: emit, onPickReminder, rich }: Props) {
   // Undo for list changes (deleting, adding, moving, ticking). Typing inside a row keeps the
   // browser's own undo; ⌘Z goes to the list only when nothing has been typed since the last change
   const history = useRef<{ past: ChecklistItem[][], future: ChecklistItem[][], typed: boolean }>({ past: [], future: [], typed: false })
@@ -46,6 +61,8 @@ export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
     if (cmd !== "undo" && cmd !== "redo") return false
     if (!containerRef.current?.contains(document.activeElement) && document.activeElement !== document.body) return false
     if (history.current.typed) return false
+    // Inside a description the text editor keeps its own undo
+    if ((document.activeElement as HTMLElement | null)?.closest(".rich")) return false
     return step(cmd)
   })
   const containerRef = useRef<HTMLDivElement>(null)
@@ -53,6 +70,12 @@ export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
   const open = live.filter((i) => !i.done)
   const done = live.filter((i) => i.done)
   const [showDone, setShowDone] = useState(true)
+  // The description being edited owns the formatting bar; a new one takes focus when made
+  const [activeDesc, setActiveDesc] = useState<string | null>(null)
+  const focusDesc = useRef<string | null>(null)
+  // Items after a heading belong to its section
+  const inSection = new Set<string>()
+  { let inside = false; for (const i of open) { if (i.heading) inside = true; else if (inside) inSection.add(i.id) } }
   const refs = useRef(new Map<string, HTMLInputElement>())
   // Focus moves right after React renders the new row, before the next key press
   const wantFocus = useRef<{ id: string, caret: "start" | "end" } | null>(null)
@@ -104,7 +127,7 @@ export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
 
   const remove = (item: ChecklistItem, focusPrev = false) => {
     const list = item.done ? done : open
-    const prev = list[list.indexOf(item) - 1]
+    const prev = list.slice(0, list.indexOf(item)).reverse().find((i) => !i.description)
     onChange(items.map((i) => (i.id === item.id ? { id: i.id, text: "", done: false, indent: 0, pos: i.pos, remindAt: null, deleted: true } : i)))
     if (focusPrev && prev) focus(prev.id)
   }
@@ -127,8 +150,23 @@ export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
       patch(item.id, { indent: Math.max(0, Math.min(2, item.indent + (e.shiftKey ? -1 : 1))) })
     } else if (e.key === "ArrowUp" || e.key === "ArrowDown") {
       const list = item.done ? done : open
-      const other = list[list.indexOf(item) + (e.key === "ArrowUp" ? -1 : 1)]
+      const at = list.indexOf(item)
+      const other = e.key === "ArrowUp" ? list.slice(0, at).reverse().find((i) => !i.description) : list.slice(at + 1).find((i) => !i.description)
       if (other) { e.preventDefault(); focus(other.id) }
+    }
+  }
+
+  /** Headings can't nest, so turning an item into one just starts a new section there: everything under it follows */
+  const convert = (item: ChecklistItem, to: Kind) => {
+    const plain = item.description ? richToText(item.description).replace(/\s+/g, " ").trim() : item.text
+    if (to === "heading") patch(item.id, { heading: true, description: null, text: plain, indent: 0, done: false, remindAt: null })
+    else if (to === "item") patch(item.id, { heading: false, description: null, text: plain })
+    else {
+      // A description sits one step in from the task above it, so ticking that task tucks it away too
+      const prev = open[open.indexOf(item) - 1]
+      focusDesc.current = item.id
+      setActiveDesc(item.id)
+      patch(item.id, { heading: false, description: docOf(plain), indent: prev && !prev.heading ? Math.min(2, prev.indent + 1) : 0, remindAt: null })
     }
   }
 
@@ -138,18 +176,33 @@ export function Checklist({ items, onChange: emit, onPickReminder }: Props) {
     const from = open.findIndex((i) => i.id === active.id)
     const to = open.findIndex((i) => i.id === over.id)
     if (from < 0 || to < 0) return
-    const without = open.filter((i) => i.id !== active.id)
-    const before = to > from ? without[to - 1] : without[to - 1] ?? null
-    const after = to > from ? without[to] ?? null : without[to]
-    const pos = before && after ? (before.pos + after.pos) / 2 : before ? before.pos + 1 : after ? after.pos - 1 : 0
-    patch(String(active.id), { pos })
+    // A heading takes its whole section with it
+    const group = [open[from]]
+    if (open[from].heading) for (let j = from + 1; j < open.length && !open[j].heading; j++) group.push(open[j])
+    const ids = new Set(group.map((g) => g.id))
+    if (ids.has(String(over.id))) return
+    const without = open.filter((i) => !ids.has(i.id))
+    const at = without.findIndex((i) => i.id === over.id)
+    const insert = to > from ? at + 1 : at
+    const before = without[insert - 1] ?? null, after = without[insert] ?? null
+    const n = group.length
+    const posOf = (k: number) => before && after ? before.pos + ((after.pos - before.pos) / (n + 1)) * (k + 1) : before ? before.pos + k + 1 : after ? after.pos - (n - k) : k
+    const next = new Map(group.map((g, k) => [g.id, posOf(k)]))
+    onChange(items.map((i) => (next.has(i.id) ? { ...i, pos: next.get(i.id)! } : i)))
   }
 
   const row = (item: ChecklistItem) => (
     <Row key={item.id} item={item} inputRef={(el) => { if (el) refs.current.set(item.id, el); else refs.current.delete(item.id) }}
       onToggle={() => toggle(item)} onText={(text) => patch(item.id, { text }, true)} onKey={(e) => onKey(e, item)}
       onRemove={() => remove(item)}
-      onHeading={() => patch(item.id, item.heading ? { heading: false } : { heading: true, indent: 0, done: false, remindAt: null })}
+      inSection={inSection.has(item.id)}
+      onConvert={(to) => convert(item, to)}
+      editor={item.description ? (
+        <RichEditor noTasks compact={false} value={item.description} placeholder="Description" autoFocus={focusDesc.current === item.id}
+          onChange={(doc) => patch(item.id, { description: doc, text: richToText(doc) }, true)}
+          promptForLink={rich.promptForLink} onImages={rich.onImages} onIncludeNotes={rich.onIncludeNotes} variables={rich.variables}
+          toolbarHost={activeDesc === item.id ? rich.toolbarHost : undefined} hideToolbar={activeDesc !== item.id} onFocus={() => setActiveDesc(item.id)} />
+      ) : null}
       onReminder={async () => { const t = await onPickReminder(item.remindAt); if (t !== undefined) patch(item.id, { remindAt: t }) }} />
   )
 
@@ -186,27 +239,42 @@ interface RowProps {
   onText: (t: string) => void
   onKey: (e: KeyboardEvent<HTMLInputElement>) => void
   onRemove: () => void
-  onHeading: () => void
+  onConvert: (to: Kind) => void
   onReminder: () => void
+  inSection: boolean
+  /** The rich-text editor, for a description */
+  editor: ReactNode
 }
 
-function Row({ item, inputRef, onToggle, onText, onKey, onRemove, onHeading, onReminder }: RowProps) {
+function Row({ item, inputRef, onToggle, onText, onKey, onRemove, onConvert, onReminder, inSection, editor }: RowProps) {
   const sortable = useSortable({ id: item.id, disabled: item.done })
+  const menu = usePopover()
   const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition, "--indent": item.indent } as React.CSSProperties
+  const kind: Kind = item.heading ? "heading" : item.description ? "description" : "item"
+  const pick = (fn: () => void) => () => { menu.close(); fn() }
   return (
-    <div ref={sortable.setNodeRef} style={style} className={`check${item.done ? " is-done" : ""}${item.heading ? " is-heading" : ""}${sortable.isDragging ? " is-dragging" : ""}`}>
+    <div ref={sortable.setNodeRef} style={style} className={`check${item.done ? " is-done" : ""}${item.heading ? " is-heading" : ""}${item.description ? " is-description" : ""}${inSection ? " in-section" : ""}${sortable.isDragging ? " is-dragging" : ""}`}>
       {!item.done
         ? <span className="check__handle" {...sortable.attributes} {...sortable.listeners} aria-label="Drag to reorder"><IconDrag /></span>
         : <span className="check__handle" />}
-      {item.heading
-        ? <span className="check__box check__box--none" aria-hidden />
-        : <button type="button" className="check__box" role="checkbox" aria-checked={item.done} aria-label={item.done ? "Untick" : "Tick"} onClick={onToggle}>
+      {kind === "item"
+        ? <button type="button" className="check__box" role="checkbox" aria-checked={item.done} aria-label={item.done ? "Untick" : "Tick"} onClick={onToggle}>
             <IconCheckbox checked={item.done} />
-          </button>}
-      <input ref={inputRef} className="check__text" value={item.text} placeholder={item.heading ? "Heading" : "List item"} aria-label={item.heading ? "Heading" : undefined} onChange={(e) => onText(e.target.value)} onKeyDown={onKey} />
-      {!item.heading && item.remindAt && <span className="pill check__when" title="Reminder"><IconBell width={11} height={11} /> {formatWhen(item.remindAt)}</span>}
-      {!item.done && <button type="button" className="btn btn--icon btn--sm check__act" aria-label={item.heading ? "Make list item" : "Make heading"} title={item.heading ? "Make list item" : "Make heading"} onClick={onHeading}><IconHeading /></button>}
-      {!item.heading && <button type="button" className="btn btn--icon btn--sm check__act" aria-label="Reminder" title="Reminder" onClick={onReminder}><IconBell /></button>}
+          </button>
+        : <span className="check__box check__box--none" aria-hidden />}
+      {item.description
+        ? <div className="check__desc">{editor}</div>
+        : <input ref={inputRef} className="check__text" value={item.text} placeholder={item.heading ? "Heading" : "List item"} aria-label={item.heading ? "Heading" : undefined} onChange={(e) => onText(e.target.value)} onKeyDown={onKey} />}
+      {kind === "item" && item.remindAt && <span className="pill check__when" title="Reminder"><IconBell width={11} height={11} /> {formatWhen(item.remindAt)}</span>}
+      <button type="button" className="btn btn--icon btn--sm check__act" aria-label="More options" aria-haspopup="menu" aria-expanded={!!menu.anchor} title="More options" onClick={(e) => menu.open(e.currentTarget)}><IconMore /></button>
+      {menu.anchor && (
+        <Popover anchor={menu.anchor} onClose={menu.close} align="end">
+          {kind === "item" && <button type="button" role="menuitem" className="menu__item" onClick={pick(onReminder)}><IconBell /> {item.remindAt ? `Reminder: ${formatWhen(item.remindAt)}` : "Set a reminder"}</button>}
+          {kind !== "item" && <button type="button" role="menuitem" className="menu__item" onClick={pick(() => onConvert("item"))}><IconList /> Make list item</button>}
+          {kind !== "heading" && !item.done && <button type="button" role="menuitem" className="menu__item" onClick={pick(() => onConvert("heading"))}><IconHeading /> Make heading</button>}
+          {kind !== "description" && <button type="button" role="menuitem" className="menu__item" onClick={pick(() => onConvert("description"))}><IconText /> Make description</button>}
+        </Popover>
+      )}
       <button type="button" className="btn btn--icon btn--sm check__act" aria-label="Delete item" title="Delete item" onClick={onRemove}><IconX /></button>
     </div>
   )

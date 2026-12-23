@@ -76,7 +76,7 @@ export class AgentService {
       ...meta,
       effectiveUpdatedAt: iso(stamp.effectiveUpdatedAt), etag: stamp.etag, includes, includedBy,
       content: n.type === "text" ? richToMarkdown(n.body ? withoutVariables(n.body) : null) : "",
-      items: items.map((i) => ({ id: i.id, text: i.text, done: i.done, indent: i.indent, ...(i.heading ? { heading: true } : {}), remindAt: iso(i.remindAt) }))
+      items: items.map((i) => ({ id: i.id, text: i.text, done: i.done, indent: i.indent, ...(i.heading ? { heading: true } : {}), ...(i.description ? { description: true } : {}), remindAt: iso(i.remindAt) }))
     }
   }
 

@@ -539,7 +539,8 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             </div>
           )}
           {draft.type === "checklist"
-            ? <Checklist items={draft.items} onChange={(items) => set({ items })} onPickReminder={pickReminder} />
+            ? <Checklist items={draft.items} onChange={(items) => set({ items })} onPickReminder={pickReminder}
+              rich={{ promptForLink, onImages: draft.sensitivity === "encrypted" ? undefined : addInline, onIncludeNotes: pickNotes, variables: { noteId: draft.id, persist: draft.sensitivity !== "encrypted" }, toolbarHost }} />
             : <RichEditor value={draft.body} onChange={(body) => set({ body, bodyText: richToText(body) })} autoFocus={false} promptForLink={promptForLink} onImages={draft.sensitivity === "encrypted" ? undefined : addInline} onIncludeNotes={pickNotes} variables={{ noteId: draft.id, persist: draft.sensitivity !== "encrypted" }} toolbarHost={toolbarHost}
                 editorRef={editorHooks.setEditor} />}
           {draft.links.length > 0 && (

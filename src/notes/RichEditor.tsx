@@ -45,6 +45,12 @@ interface Props {
   onIncludeNotes?: () => Promise<{ id: string, title: string }[]>
   /** The note's id, so variables can be added and kept fresh. Without it, variables show but can't be made here */
   variables?: VariableHostInfo
+  /** No checklists inside this text (a list item's description can't hold another list) */
+  noTasks?: boolean
+  /** Keep the toolbar away, e.g. for a description that isn't the one being edited */
+  hideToolbar?: boolean
+  /** Called when the text gains focus */
+  onFocus?: () => void
 }
 
 /** Enter on a line that is only dashes turns it into a divider */
@@ -62,8 +68,9 @@ const DashLine = Extension.create({
   }
 })
 
-export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages, onIncludeNotes, toolbarHost, variables }: Props) {
+export function RichEditor({ value, onChange, placeholder = "Write something…", autoFocus, promptForLink, editorRef, compact, onImages, onIncludeNotes, toolbarHost, variables, noTasks, hideToolbar, onFocus }: Props) {
   const imagesRef = useRef(onImages); imagesRef.current = onImages
+  const onFocusRef = useRef(onFocus); onFocusRef.current = onFocus
   const changing = useRef(false)
   const instance = useRef<Editor | null>(null)
   const [markdown, setMarkdown] = useState(false)
@@ -73,7 +80,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
         heading: { levels: [1, 2, 3] },
         link: { openOnClick: false, autolink: true, linkOnPaste: true, protocols: ["mailto", "tel"], HTMLAttributes: { rel: "noopener noreferrer nofollow", target: "_blank" } }
       }),
-      TaskList,
+      ...(noTasks ? [] : [TaskList]),
       NoteImage,
       NoteEmbed,
       Variable,
@@ -81,7 +88,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
       TextSize,
       BareLinks,
       DashLine,
-      TaskItem.configure({ nested: true }),
+      ...(noTasks ? [] : [TaskItem.configure({ nested: true })]),
       Placeholder.configure({ placeholder }),
       ...extraExtensions()
     ],
@@ -113,6 +120,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
         event.preventDefault(); void place(pics); return true
       }
     },
+    onFocus: () => onFocusRef.current?.(),
     onUpdate: ({ editor }) => {
       changing.current = true
       onChange(editor.getJSON() as RichNode)
@@ -176,7 +184,7 @@ export function RichEditor({ value, onChange, placeholder = "Write something…"
         <VariableDialog editor={editor} host={variables} onClose={() => { setAddingVariable(false); setTimeout(() => editor.commands.focus(), 0) }}
           onInsert={(v) => { editor.chain().focus().insertContent([{ type: "variable", attrs: { ...v } }, { type: "text", text: " " }]).run() }} />
       )}
-      {!compact && inBar(<Toolbar editor={editor} onVariable={variables ? () => setAddingVariable(true) : undefined} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} onPicture={onImages ? (files) => void place(files) : undefined} onInclude={onIncludeNotes ? () => void include() : undefined} />)}
+      {!compact && !hideToolbar && inBar(<Toolbar noTasks={noTasks} editor={editor} onVariable={variables ? () => setAddingVariable(true) : undefined} promptForLink={promptForLink} onMarkdown={() => setMarkdown(true)} onPicture={onImages ? (files) => void place(files) : undefined} onInclude={onIncludeNotes ? () => void include() : undefined} />)}
     </div>
     </VariableHost.Provider>
   )
@@ -191,7 +199,7 @@ function MarkdownBox({ value, onChange }: { value: RichNode | null, onChange: (d
   )
 }
 
-function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude, onVariable }: { onVariable?: () => void, editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void, onPicture?: (files: File[]) => void, onInclude?: () => void }) {
+function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude, onVariable, noTasks }: { noTasks?: boolean, onVariable?: () => void, editor: Editor, promptForLink: Props["promptForLink"], onMarkdown: () => void, onPicture?: (files: File[]) => void, onInclude?: () => void }) {
   const pick = useRef<HTMLInputElement>(null)
   const sizePop = usePopover()
   const s = useEditorState({
@@ -236,7 +244,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude, onVa
       <span className="rich-toolbar__sep" />
       <T on={s.bullet} label="Bulleted list" onClick={() => chain().toggleBulletList().run()}><IconBullets /></T>
       <T on={s.ordered} label="Numbered list" onClick={() => chain().toggleOrderedList().run()}><IconNumbers /></T>
-      <T on={s.task} label="Checklist" onClick={() => chain().toggleTaskList().run()}><IconCheckbox /></T>
+      {!noTasks && <T on={s.task} label="Checklist" onClick={() => chain().toggleTaskList().run()}><IconCheckbox /></T>}
       <T on={s.quote} label="Quote" onClick={() => chain().toggleBlockquote().run()}><IconQuote /></T>
       <T on={s.box} label="Box around the text" onClick={() => chain().toggleBox().run()}><IconBox /></T>
       <T on={s.code} label="Code" onClick={() => chain().toggleCodeBlock().run()}><IconCode /></T>

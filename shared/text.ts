@@ -92,7 +92,7 @@ export function noteToMarkdown(n: Note): string {
   const body = richToMarkdown(n.body)
   if (body) parts.push(body)
   const items = liveItems(n.items)
-  if (items.length) parts.push(items.map((i) => i.heading ? `### ${i.text}` : `${"  ".repeat(i.indent)}- [${i.done ? "x" : " "}] ${i.text}`).join("\n"))
+  if (items.length) parts.push(items.map((i) => i.heading ? `### ${i.text}` : i.description ? richToMarkdown(i.description).split("\n").map((l) => `${"  ".repeat(i.indent)}${l}`).join("\n") : `${"  ".repeat(i.indent)}- [${i.done ? "x" : " "}] ${i.text}`).join("\n"))
   return parts.join("\n\n")
 }
 
@@ -102,7 +102,7 @@ export function noteToText(n: Note): string {
   if (n.title) parts.push(n.title)
   if (n.bodyText) parts.push(n.bodyText)
   const items = liveItems(n.items)
-  if (items.length) parts.push(items.map((i) => i.heading ? i.text : `${"  ".repeat(i.indent)}${i.done ? "☑" : "☐"} ${i.text}`).join("\n"))
+  if (items.length) parts.push(items.map((i) => i.heading ? i.text : i.description ? `${"  ".repeat(i.indent)}${i.text}` : `${"  ".repeat(i.indent)}${i.done ? "☑" : "☐"} ${i.text}`).join("\n"))
   return parts.join("\n\n")
 }
 
