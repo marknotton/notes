@@ -35,8 +35,8 @@ export function InviteBox({ user, type, targetId, what, disabledReason }: Props)
   const from = user.displayName || user.email || "Someone"
   return (
     <div className="stack invite-box">
-      <form className="row" onSubmit={(e) => void submit(e)}>
-        <input className="input" type="email" placeholder="Their email address" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email address to invite" />
+      <form className="row" noValidate onSubmit={(e) => void submit(e)}>
+        <input className="input" type="email" inputMode="email" name="invite-email" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="send" placeholder="Their email address" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email address to invite" />
         <button className="btn btn--primary" disabled={busy || !email.trim()}>Invite</button>
       </form>
       {sent && (
