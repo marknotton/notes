@@ -75,6 +75,10 @@ describe("discovery and registration", () => {
       const m = await request(oauth).get(p).expect(200)
       expect(m.body).toMatchObject({ issuer: ISSUER, token_endpoint: `${ISSUER}/token`, code_challenge_methods_supported: ["S256"], token_endpoint_auth_methods_supported: ["none"] })
     }
+    // The OpenID form carries the fields a strict OIDC reader expects
+    const o = await request(oauth).get("/.well-known/openid-configuration").expect(200)
+    expect(o.body).toMatchObject({ jwks_uri: `${ISSUER}/jwks`, subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"] })
+    expect((await request(oauth).get("/jwks").expect(200)).body).toEqual({ keys: [] })
   })
   it("registers only safe public clients", async () => {
     const ok = await request(oauth).post("/register").send({ client_name: "Claude", redirect_uris: [REDIRECT] }).expect(201)

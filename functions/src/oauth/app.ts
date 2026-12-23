@@ -48,7 +48,12 @@ export function createOAuthApp(db: Firestore, opts: { issuer?: string, mcpUrl?: 
     scopes_supported: [...OAUTH_SCOPES],
     resource_indicators_supported: true
   }
-  for (const path of ["/.well-known/oauth-authorization-server", "/.well-known/openid-configuration"]) app.get(path, (_req, res) => { res.json(metadata) })
+  // Some clients only try the OpenID Connect form and may check it for the OIDC fields. Notes doesn't issue ID tokens
+  // (there are no keys to publish), so those fields are there only to make the document well formed
+  const oidc = { ...metadata, jwks_uri: `${issuer}/jwks`, subject_types_supported: ["public"], id_token_signing_alg_values_supported: ["RS256"], response_modes_supported: ["query"], revocation_endpoint_auth_methods_supported: ["none"] }
+  app.get("/.well-known/oauth-authorization-server", (_req, res) => { res.json(metadata) })
+  app.get("/.well-known/openid-configuration", (_req, res) => { res.json(oidc) })
+  app.get("/jwks", (_req, res) => { res.json({ keys: [] }) })
 
   const wait = (res: Response, limiter: RateLimiter, key: string) => {
     const s = limiter.take(key)
