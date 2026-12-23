@@ -33,55 +33,64 @@ export interface Session {
   forget: () => Promise<void>
 }
 
+/** Who was signed in last time on this device, so notes can open before sign-in is checked */
+export const rememberedUid = readLastUid
+
 export function useSession(user: User | null, ready: boolean, dialogs: ReturnType<typeof useDialogs>): Session {
   const [store, setStore] = useState<NoteStore | null>(null)
   const [engine, setEngine] = useState<SyncEngine | null>(null)
   const dialogsRef = useRef(dialogs)
   dialogsRef.current = dialogs
+  const readyRef = useRef(ready)
+  readyRef.current = ready
+  const uidRef = useRef<string | null>(null)
   const uid = user?.uid ?? null
+  uidRef.current = uid
+  // Notes never wait for the network. Until sign-in has been checked (which can
+  // take a long time offline) we open the account that was signed in last time.
+  const [guess] = useState(readLastUid)
+  const scope = ready ? uid : guess
 
+  // 2. Once sign-in is confirmed: the first-run bookkeeping, then sync
   useEffect(() => {
     if (!ready) return
+    if (readLastUid() !== uid) writeLastUid(uid)
+  }, [ready, uid])
+
+  useEffect(() => {
+    if (!ready || !uid || !store || store.uid !== uid) return
+    const s = store
+    const e = new SyncEngine(s, firebase().db, uid)
+    e.on.conflict = (n) => toast(`Two devices changed "${n.title || "a note"}" at once. Both versions are kept`)
+    e.on.lostAccess = (n) => toast(`You no longer have access to a shared note. Your unsent changes were saved as "${n.title}"`)
+    e.start()
+    const up = new Uploader(s)
+    up.start()
+    // Losing access anywhere bumps users/{uid}.aclVersion: check at once
+    let first = true
+    const offAcl = onSnapshot(doc(firebase().db, "users", uid), () => { if (!first) void e.manifest(); first = false }, () => {})
+    setEngine(e)
+    void offerMove(s, dialogsRef.current)
+    return () => { offAcl(); up.stop(); e.stop(); setEngine(null) }
+  }, [ready, uid, store])
+
+  // 1. The local database for this scope: purely on-device
+  useEffect(() => {
     let live = true
     let s: NoteStore | null = null
-    let e: SyncEngine | null = null
-    let offAcl: (() => void) | null = null
-    let up: Uploader | null = null
-
     void (async () => {
-      // A different account (or none) than last time: the old one's data goes
-      const last = readLastUid()
-      if (last && last !== uid) await deleteNotesDb(last).catch(() => {})
-      writeLastUid(uid)
-
-      s = await NoteStore.open(uid ?? "local", uid)
-      if (!live) { s.close(); return }
-      if (uid) {
-        e = new SyncEngine(s, firebase().db, uid)
-        e.on.conflict = (n) => toast(`Two devices changed "${n.title || "a note"}" at once. Both versions are kept`)
-        e.on.lostAccess = (n) => toast(`You no longer have access to a shared note. Your unsent changes were saved as "${n.title}"`)
-        e.start()
-        up = new Uploader(s)
-        up.start()
-        // Losing access anywhere bumps users/{uid}.aclVersion: check at once
-        let first = true
-        offAcl = onSnapshot(doc(firebase().db, "users", uid), () => { if (!first) void e?.manifest(); first = false }, () => {})
+      if (readyRef.current) {
+        // A different account (or none) than last time: the old one's data goes
+        const last = readLastUid()
+        if (last && last !== scope) await deleteNotesDb(last).catch(() => {})
+        writeLastUid(scope)
       }
+      s = await NoteStore.open(scope ?? "local", scope)
+      if (!live) { s.close(); return }
       setStore(s)
-      setEngine(e)
-      if (uid) void offerMove(s, dialogsRef.current)
     })()
-
-    return () => {
-      live = false
-      offAcl?.()
-      up?.stop()
-      e?.stop()
-      s?.close()
-      setStore(null)
-      setEngine(null)
-    }
-  }, [ready, uid])
+    return () => { live = false; s?.close(); setStore(null); setEngine(null) }
+  }, [scope])
 
   const forget = useCallback(async () => {
     const id = uid

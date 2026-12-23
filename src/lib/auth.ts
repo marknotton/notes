@@ -2,7 +2,7 @@ import { useEffect, useState } from "react"
 import {
   createUserWithEmailAndPassword, deleteUser, EmailAuthProvider, GoogleAuthProvider, linkWithCredential, linkWithPopup,
   onAuthStateChanged, reauthenticateWithCredential, sendEmailVerification, sendPasswordResetEmail, signInWithCredential,
-  signInWithEmailAndPassword, signInWithPopup, signOut as fbSignOut, updatePassword, updateProfile, type User, type AuthCredential
+  signInWithEmailAndPassword, signInWithPopup, browserPopupRedirectResolver, signOut as fbSignOut, updatePassword, updateProfile, type User, type AuthCredential
 } from "firebase/auth"
 import { firebase, firebaseConfigured, call } from "./firebase"
 import { isAndroidApp, isDesktop, isTauri, listenFor, openExternal, WEB_URL } from "./platform"
@@ -56,14 +56,14 @@ function googleProvider() {
 
 /** Google sign-in on any platform */
 export async function signInWithGoogle(): Promise<void> {
-  if (!isTauri) { await signInWithPopup(firebase().auth, googleProvider()); return }
+  if (!isTauri) { await signInWithPopup(firebase().auth, googleProvider(), browserPopupRedirectResolver); return }
   const idToken = await nativeGoogleToken()
   await signInWithCredential(firebase().auth, GoogleAuthProvider.credential(idToken))
 }
 
 /** Adds Google to an email/password account (or the other way round, below) */
 export async function linkGoogle(u: User) {
-  if (!isTauri) { await linkWithPopup(u, googleProvider()); return }
+  if (!isTauri) { await linkWithPopup(u, googleProvider(), browserPopupRedirectResolver); return }
   const idToken = await nativeGoogleToken()
   await linkWithCredential(u, GoogleAuthProvider.credential(idToken))
 }
@@ -83,7 +83,7 @@ export async function changePassword(u: User, current: string, next: string) {
 export async function reauthenticate(u: User, password?: string) {
   let cred: AuthCredential
   if (password && u.email && hasPassword(u)) cred = EmailAuthProvider.credential(u.email, password)
-  else if (hasGoogle(u)) cred = isTauri ? GoogleAuthProvider.credential(await nativeGoogleToken()) : (GoogleAuthProvider.credentialFromResult(await signInWithPopup(firebase().auth, googleProvider())) as AuthCredential)
+  else if (hasGoogle(u)) cred = isTauri ? GoogleAuthProvider.credential(await nativeGoogleToken()) : (GoogleAuthProvider.credentialFromResult(await signInWithPopup(firebase().auth, googleProvider(), browserPopupRedirectResolver)) as AuthCredential)
   else throw new Error("Enter your password to continue")
   await reauthenticateWithCredential(u, cred)
 }

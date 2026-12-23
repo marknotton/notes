@@ -40,6 +40,16 @@ async function setUp() {
 const plain = (id = "n1") => newNote(id, { title: "Secret", body: textToRich("Hello"), bodyText: "Hello" })
 
 describe("vault", () => {
+  it("unlocks signed-in notes offline from the key file kept on this device", async () => {
+    const store = fakeStore()
+    const { file } = await createKeys("correct horse", 1000)
+    store.meta.set("keys", file)
+    const vault = new Vault(store as unknown as NoteStore, "u1", () => 5)
+    await vault.ready // firebase() throws here, like having no connection
+    await vault.unlock("correct horse")
+    expect(vault.encryptedOpen).toBe(true)
+  })
+
   it("stores encrypted notes only as ciphertext, and shows them decrypted while unlocked", async () => {
     const { store, vault } = await setUp()
     await vault.unlock("correct horse")

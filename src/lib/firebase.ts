@@ -1,5 +1,5 @@
 import { initializeApp, type FirebaseApp } from "firebase/app"
-import { connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth, browserPopupRedirectResolver, type Auth } from "firebase/auth"
+import { connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth, type Auth } from "firebase/auth"
 import { connectFirestoreEmulator, initializeFirestore, memoryLocalCache, type Firestore } from "firebase/firestore"
 import { connectFunctionsEmulator, getFunctions, httpsCallable, type Functions } from "firebase/functions"
 import { connectStorageEmulator, getStorage, type FirebaseStorage } from "firebase/storage"
@@ -36,7 +36,10 @@ export function firebase() {
   if (!firebaseConfigured) throw new Error("Firebase isn't configured for this build")
   if (!app) {
     app = initializeApp(config)
-    auth = initializeAuth(app, { persistence: indexedDBLocalPersistence, popupRedirectResolver: browserPopupRedirectResolver })
+    // No popupRedirectResolver here: giving one makes Firebase load Google's sign-in
+    // iframe before it will report who's signed in, which hangs offline and kept
+    // the whole app waiting. Popups pass the resolver themselves (auth.ts)
+    auth = initializeAuth(app, { persistence: indexedDBLocalPersistence })
     db = initializeFirestore(app, { localCache: memoryLocalCache(), ignoreUndefinedProperties: true })
     fns = getFunctions(app, REGION)
     storage = getStorage(app)

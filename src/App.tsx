@@ -21,7 +21,7 @@ import { ApiPanel } from "./account/ApiPanel"
 import { ConnectDialog } from "./account/ConnectDialog"
 import { SignInDialog } from "./account/SignInDialog"
 import { SyncChip, syncText } from "./account/SyncChip"
-import { useSession } from "./account/useSession"
+import { rememberedUid, useSession } from "./account/useSession"
 import { useAuth } from "./lib/auth"
 import { firebaseConfigured } from "./lib/firebase"
 import type { SettingsTab } from "./components/SettingsDialog"
@@ -65,6 +65,7 @@ export default function App() {
   const autoLock = useRef(5); autoLock.current = settings?.autoLockMinutes ?? 5
   const vault = useMemo(() => (store ? new Vault(store, store.uid, () => autoLock.current) : null), [store])
   useEffect(() => { if (!vault) return; const stop = vault.startAutoLock(); return () => { stop(); void vault.lock() } }, [vault])
+  useEffect(() => { if (vault && user && ready && store?.uid === user.uid) vault.syncKeys() }, [vault, user, ready, store])
   const vaultVersion = useVaultVersion(vault)
   const [vaultUi, setVaultUi] = useState<VaultUi | null>(null)
 
@@ -148,7 +149,9 @@ export default function App() {
           ? <button className="avatar account-button" title={`Account: ${user.email ?? ""}`} onClick={() => setShowSettings("account")}>
               {user.photoURL ? <img src={user.photoURL} alt="" referrerPolicy="no-referrer" /> : initial}
             </button>
-          : <button className="btn btn--primary btn--sm" onClick={() => setShowSignIn(true)}>Sign in</button>)}
+          : !ready && rememberedUid()
+            ? <span className="avatar account-button" aria-hidden="true" />
+            : <button className="btn btn--primary btn--sm" onClick={() => setShowSignIn(true)}>Sign in</button>)}
         {!user && <button className="btn btn--icon" aria-label="Settings" title="Settings" onClick={() => setShowSettings("appearance")}><IconGear /></button>}
       </>
     ),

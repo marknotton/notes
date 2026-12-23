@@ -1,6 +1,6 @@
 import { useState } from "react"
 import ReactDOM from "react-dom/client"
-import { GoogleAuthProvider, signInWithPopup, signOut } from "firebase/auth"
+import { GoogleAuthProvider, browserPopupRedirectResolver, signInWithPopup, signOut } from "firebase/auth"
 import { IconGoogle, Logo } from "../icons"
 import { firebase, firebaseConfigured } from "../lib/firebase"
 import "../styles.css"
@@ -46,7 +46,7 @@ function Bridge() {
       const provider = new GoogleAuthProvider()
       provider.setCustomParameters({ prompt: "select_account" })
       const { auth } = firebase()
-      const result = await signInWithPopup(auth, provider)
+      const result = await signInWithPopup(auth, provider, browserPopupRedirectResolver)
       const idToken = GoogleAuthProvider.credentialFromResult(result)?.idToken
       await signOut(auth)
       if (!idToken) throw new Error("Google didn't return a sign-in token")

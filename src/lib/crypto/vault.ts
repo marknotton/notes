@@ -44,9 +44,11 @@ export class Vault {
     this.pin = (await this.store.getMeta<PinFile>("pin")) ?? null
     this.device = (await this.store.getMeta<DeviceFile>("device")) ?? null
     this.file = (await this.store.getMeta<KeyFile>("keys")) ?? null
-    if (this.uid) void this.fetchKeys().catch(() => {})
     this.emit()
   }
+
+  /** Call once signed in: fetches the synced key file. Never needed to open notes that are already on this device */
+  syncKeys() { if (this.uid) void this.fetchKeys().catch(() => {}) }
 
   /** The synced key file (users/{uid}/private/keys), kept on this device too for offline unlocking */
   private async fetchKeys(): Promise<KeyFile | null> {
