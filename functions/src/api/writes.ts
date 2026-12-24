@@ -4,6 +4,7 @@ import { MAX_GROUPS_PER_NOTE, RECENT_OPS, newNote, type Note } from "../../../sh
 import { canAccess, myGroupIds } from "./access"
 import { fromDoc } from "./cache"
 import { ApiError, conflict, forbidden, notFound } from "./errors"
+import { API_ACTOR, newBurst, readBurst, writeBurst, type Actor } from "./history"
 
 // ── Writing notes ─────────────────────────────────────────────────────────────
 // The same rules as the apps: each write is a transaction that bumps rev by
@@ -35,6 +36,8 @@ export async function checkGroups(db: Firestore, uid: string, groupIds: string[]
 export interface WriteHooks {
   /** After the new state is worked out and before it is saved. `before` is null for a new note. Throw to cancel the write */
   beforeWrite?: (tx: Transaction, before: Note | null, after: Note) => void
+  /** Who is writing, for the note's history. Missing means the plain API */
+  actor?: Actor
 }
 
 export async function createNote(db: Firestore, uid: string, partial: Partial<Note>, key: string | undefined, hooks?: WriteHooks): Promise<{ note: Note, created: boolean }> {
@@ -49,9 +52,11 @@ export async function createNote(db: Firestore, uid: string, partial: Partial<No
       return { note: existing, created: false }
     }
     const now = Date.now()
-    const note = newNote(id, { ...partial, ownerUid: uid, readers: [uid], sharedWith: [], people: {}, rev: 1, recentOps: [opId], createdAt: now, updatedAt: now, updatedBy: uid })
+    const actor = hooks?.actor ?? API_ACTOR
+    const note = newNote(id, { ...partial, ownerUid: uid, readers: [uid], sharedWith: [], people: {}, rev: 1, recentOps: [opId], createdAt: now, updatedAt: now, updatedBy: uid, updatedVia: actor.name })
     hooks?.beforeWrite?.(tx, null, note)
     tx.set(ref, toDoc(note))
+    writeBurst(tx, newBurst(db, id, uid, actor), uid, actor, null, note)
     return { note, created: true }
   })
 }
@@ -69,6 +74,9 @@ export async function changeNote(db: Firestore, uid: string, id: string, change:
     if (cur.deletedAt || !(await canAccess(db, cur, uid, tx))) throw notFound()
     if (cur.recentOps.includes(opId)) return cur
     if (opts.content !== false && cur.sensitivity === "encrypted") throw conflict("This note is encrypted, so it can only be changed in the app")
+    const actor = hooks?.actor ?? API_ACTOR
+    // Reads come before the first write
+    const burst = await readBurst(tx, db, id, uid, actor)
     const patch = change(cur)
     const next: Note = {
       ...cur, ...patch,
@@ -78,10 +86,12 @@ export async function changeNote(db: Firestore, uid: string, id: string, change:
       rev: cur.rev + 1,
       recentOps: [...cur.recentOps, opId].slice(-RECENT_OPS),
       updatedAt: Date.now(),
-      updatedBy: uid
+      updatedBy: uid,
+      updatedVia: actor.name
     }
     hooks?.beforeWrite?.(tx, cur, next)
     tx.set(ref, toDoc(next))
+    writeBurst(tx, burst, uid, actor, cur, next)
     return next
   })
 }

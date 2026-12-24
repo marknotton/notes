@@ -4,7 +4,7 @@ import { joinPresence, presenceAvailable, typingLabel } from "../lib/presence"
 import { BLANK_CARD, featuredPictures, liveItems, type ChecklistItem, type LinkPreview, type Note, type RichNode } from "../../shared/model"
 import { repairRawMarkdown } from "../../shared/markdown"
 import { noteToClipboard, noteToMarkdown, richToText, textToRich, tidyCopy } from "../../shared/text"
-import { IconArchive, IconCard, IconBell, IconEyeOff, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash, IconLock, IconCamera, IconInclude, IconShare, IconCopy } from "../icons"
+import { IconArchive, IconCard, IconBell, IconEyeOff, IconLabel, IconList, IconPalette, IconPin, IconSave, IconText, IconUnarchive, IconUsers, IconX, IconAlert, IconShield, IconLink, IconGear, IconImage, IconPencil, IconTrash, IconLock, IconCamera, IconInclude, IconShare, IconCopy, IconHistory } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { useCommands } from "../lib/commands"
 import { useMediaQuery } from "../hooks/useMediaQuery"
@@ -19,7 +19,8 @@ import type { useDialogs } from "../components/Dialogs"
 import { Checklist } from "./Checklist"
 import { ColourPicker, LabelPicker, ReminderDialog } from "./pickers"
 import { RichEditor } from "./RichEditor"
-import { formatEdited, formatWhen } from "./format"
+import { editedTitle, formatWhen } from "./format"
+import { HistoryDialog } from "./HistoryDialog"
 import { isEmptyNote } from "./view"
 import { LinkPreviewCard } from "./LinkPreviewCard"
 import { MAX_LINKS, fetchPreview, isUrl } from "../lib/unfurl"
@@ -64,6 +65,7 @@ interface Props {
   framing?: boolean
   onSensitivity?: (n: Note, set: (p: Partial<Note>) => void) => void
   reveal?: (n: Note) => Note | null
+  openVersion?: (n: Note) => Promise<Note>
   saveNote?: (original: Note | null, draft: Note) => Promise<{ note: Note, conflictCopy: Note | null }>
   onLock?: (fn: () => Promise<void> | void) => () => void
   /** Locks the vault again (saving and closing this note first). Only given where there is a vault */
@@ -76,7 +78,7 @@ interface Props {
 /** Set while we step back ourselves, so that popstate isn't read as the user pressing Back */
 let skipPop = false
 
-export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, saveNote, onLock, onRelock, groupNames, onOpenNote }: Props) {
+export function NoteEditor({ framing, store, note, isNew, autosave, labels, dialogs, syncLabel, onClose, onDirty, onShare, onSensitivity, reveal, openVersion, saveNote, onLock, onRelock, groupNames, onOpenNote }: Props) {
   const footerStore = footerStoreFor(store)
   const [original, setOriginal] = useState(note)
   const [draft, setDraft] = useState(note)
@@ -88,6 +90,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
   const colourPop = usePopover()
   const labelPop = usePopover()
   const [showSettings, setShowSettings] = useState(false)
+  const [showHistory, setShowHistory] = useState(false)
   const saving = useRef<Promise<void> | null>(null)
   const persisted = useRef(!isNew)
   // A body that is Markdown saved as plain text (from before Markdown edits were always converted): offer to format it
@@ -466,6 +469,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
     type: btn(draft.type === "checklist" ? "Switch to text" : "Switch to checklist", draft.type === "checklist" ? <IconText /> : <IconList />, draft.type === "checklist" ? toText : toChecklist),
     archive: btn(draft.archived ? "Restore from archive" : "Archive", draft.archived ? <IconUnarchive /> : <IconArchive />, () => set({ archived: !draft.archived })),
     image: btn("Save as image", <IconCamera />, () => void makeImage("send")),
+    history: store.syncs ? btn("Version history", <IconHistory />, () => setShowHistory(true)) : null,
     settings: btn("Note settings", <IconGear />, () => setShowSettings(true)),
     pin: btn(draft.pinned ? "Unpin" : "Pin", <IconPin filled={draft.pinned} />, () => set({ pinned: !draft.pinned }), { on: draft.pinned, title: draft.pinned ? "Unpin (⇧⌘P)" : "Pin (⇧⌘P)" }),
     include: draft.type === "text" ? btn("Include notes", <IconInclude />, () => void includeAtEnd()) : null,
@@ -558,7 +562,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           <div className="editor__tools">
             {footer.shown.map((id) => <Fragment key={id}>{tools[id]}</Fragment>)}
           </div>
-          <span className={`editor__status${state === "error" ? " is-error" : dirty ? " is-dirty" : ""}`} aria-live="polite" title={persisted.current ? formatEdited(draft.updatedAt) : undefined}>
+          <span className={`editor__status${state === "error" ? " is-error" : dirty ? " is-dirty" : ""}`} aria-live="polite" title={persisted.current ? editedTitle(draft, store.uid) : undefined}>
             {dirty && <span className="dot" />} {statusText}
           </span>
           {sensitive && onRelock && (
@@ -596,6 +600,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
           <LabelPicker all={[...new Set([...labels, ...draft.labels])]} selected={draft.labels} onChange={(l) => set({ labels: l })} />
         </Popover>
       )}
+      {showHistory && <HistoryDialog store={store} note={draft} dialogs={dialogs} openVersion={openVersion} onRestore={set} onClose={() => setShowHistory(false)} />}
       {showSettings && (
         <NoteSettings note={draft} set={set} onClose={() => setShowSettings(false)} reminderText={draft.reminderAt ? formatWhen(draft.reminderAt) : "Set a reminder"}
           actions={{
@@ -618,6 +623,7 @@ export function NoteEditor({ framing, store, note, isNew, autosave, labels, dial
             copyLink: () => void copyText(noteLink(draftRef.current.id)).then(() => toast("Link copied")),
             saveImage: () => { setShowSettings(false); void makeImage("send") },
             copyImage: typeof ClipboardItem !== "undefined" && typeof navigator.clipboard?.write === "function" ? () => { setShowSettings(false); void makeImage("copy") } : undefined,
+            history: store.syncs ? () => { setShowSettings(false); setShowHistory(true) } : undefined,
             copyReference: () => void copyText(noteReference(draftRef.current)).then(() => toast("Details copied")),
             copyMarkdown: () => void copyText(tidyCopy(noteToMarkdown(expandNote(draftRef.current, store.get.bind(store))))).then(() => toast("Copied as Markdown")),
             duplicate: async () => {

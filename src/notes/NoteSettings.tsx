@@ -26,6 +26,8 @@ export interface NoteSettingsActions {
   toggleChecklist: (on: boolean) => void
   copyText: () => void
   copyMarkdown: () => void
+  /** Opens the version history. Absent where there's no account to keep it in */
+  history?: () => void
   copyId: () => void
   copyLink: () => void
   copyReference: () => void
@@ -134,6 +136,7 @@ export function NoteSettings({ note, set, actions, onClose, reminderText }: Prop
         </Section>
 
         <Section title="Copy and keep">
+          {actions.history && <Line label="Version history" hint="See earlier versions of this note, who made each change (people and AI agents), and go back to one."><button className="btn btn--sm btn--secondary" onClick={actions.history}>Open</button></Line>}
           <Line label="Copy text" hint="Copies the note as plain text, with spaces at the ends trimmed."><button className="btn btn--sm btn--secondary" onClick={actions.copyText}>Copy</button></Line>
           <Line label="Copy as Markdown" hint="Copies the note with its headings, lists and links as Markdown."><button className="btn btn--sm btn--secondary" onClick={actions.copyMarkdown}>Copy</button></Line>
           <Line label="Copy note ID" hint="The note's unique ID, to refer to it from an AI agent, a script or the API."><button className="btn btn--sm btn--secondary" onClick={actions.copyId}>Copy</button></Line>

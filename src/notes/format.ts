@@ -1,3 +1,4 @@
+import type { Note } from "../../shared/model"
 // ── Friendly dates ────────────────────────────────────────────────────────────
 
 const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
@@ -33,4 +34,29 @@ export function formatEdited(ms: number, now = Date.now()): string {
 export function toLocalInput(ms: number): string {
   const d = new Date(ms - new Date(ms).getTimezoneOffset() * 60_000)
   return d.toISOString().slice(0, 16)
+}
+
+const timeOnly = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" })
+
+/**
+ * Who made a note's last change, for its footer: null when it was you on a note that isn't shared
+ * (no point saying so), otherwise a name. AI agents show under their token's name.
+ */
+export function lastEditor(n: Pick<Note, "updatedBy" | "updatedVia" | "people" | "sharedWith" | "groupIds">, me: string | null): string | null {
+  if (n.updatedVia) return n.updatedVia
+  if (!n.updatedBy || n.updatedBy === me) return n.sharedWith.length || n.groupIds.length ? "you" : null
+  return n.people?.[n.updatedBy]?.name || "someone else"
+}
+
+/** "Edited 5 min ago by Sam", and from a day on "Edited 3 Jan, 14:20 by Sam" */
+export function formatEditedBy(n: Pick<Note, "updatedAt" | "updatedBy" | "updatedVia" | "people" | "sharedWith" | "groupIds">, me: string | null, now = Date.now()): string {
+  const when = now - n.updatedAt < 86_400_000 ? formatEdited(n.updatedAt, now) : `${formatEdited(n.updatedAt, now)}, ${timeOnly.format(n.updatedAt)}`
+  const who = lastEditor(n, me)
+  return who ? `${when} by ${who}` : when
+}
+
+/** The full date and time, and who, for a tooltip */
+export function editedTitle(n: Pick<Note, "updatedAt" | "updatedBy" | "updatedVia" | "people" | "sharedWith" | "groupIds">, me: string | null): string {
+  const who = n.updatedVia ? `${n.updatedVia} (AI agent or API)` : (!n.updatedBy || n.updatedBy === me ? "you" : lastEditor(n, me))
+  return `Last edited ${new Date(n.updatedAt).toLocaleString("en-GB", { dateStyle: "full", timeStyle: "short" })} by ${who}`
 }

@@ -6,7 +6,8 @@ import { contentDiffers, mergeNotes } from "../../../shared/merge"
 import { RECENT_OPS, type Note } from "../../../shared/model"
 import type { OutboxOp } from "../store/db"
 import { uuid, type NoteStore } from "../store/noteStore"
-import { call } from "../firebase"
+import { call, firebase } from "../firebase"
+import { recordEdit, scrubPlainHistory } from "../noteHistory"
 import { cursorAfter, fromCursor, fromServer, serverTime, toCursor, toServer, type Cursor } from "./serialise"
 
 // ── Sync engine ───────────────────────────────────────────────────────────────
@@ -180,14 +181,18 @@ export class SyncEngine {
     if (!local) { await this.store.db.delete("outbox", op.noteId); return }
     const ref = doc(this.db, "notes", op.noteId)
     let bodyConflict = false
+    // What this send changed, for the note's history (set only when it wrote)
+    let wrote = null as { before: Note | null, after: Note } | null
 
     const result = await runTransaction(this.db, async (tx) => {
+      wrote = null
       const snap = await tx.get(ref)
       if (!snap.exists()) {
         // Gone from the server (purged after its 30-day tombstone): nothing to send
         if (local.rev > 0) return null
-        const created: Note = { ...local, ownerUid: this.uid, readers: [this.uid], sharedWith: [], people: {}, rev: 1, recentOps: [op.opId], updatedBy: this.uid }
+        const created: Note = { ...local, ownerUid: this.uid, readers: [this.uid], sharedWith: [], people: {}, rev: 1, recentOps: [op.opId], updatedBy: this.uid, updatedVia: null }
         tx.set(ref, toServer(created))
+        wrote = { before: null, after: created }
         return created
       }
       const server = fromServer(snap.id, snap.data())
@@ -212,16 +217,32 @@ export class SyncEngine {
         sharedWith: isOwner ? next.sharedWith.filter((u) => server.sharedWith.includes(u)) : server.sharedWith,
         rev: server.rev + 1,
         recentOps: [...server.recentOps, op.opId].slice(-RECENT_OPS),
-        updatedBy: this.uid
+        updatedBy: this.uid,
+        updatedVia: null
       }
       tx.set(ref, toServer(next))
+      wrote = { before: server, after: next }
       return next
     })
 
     await this.afterSend(op, local, result)
+    if (wrote) await this.recordHistory(wrote)
     if (bodyConflict) {
       const copy = await this.store.createConflictCopy(local)
       this.on.conflict?.(copy)
+    }
+  }
+
+  /** Saves the version just sent to the note's history. Best effort: the note has already synced */
+  private async recordHistory({ before, after }: { before: Note | null, after: Note }) {
+    try {
+      const user = firebase().auth.currentUser
+      const name = user?.displayName || user?.email?.split("@")[0] || "Someone"
+      await recordEdit(this.db, this.uid, name, before, after)
+      // A note that has just been encrypted mustn't leave readable versions behind
+      if (before && after.sensitivity === "encrypted" && before.sensitivity !== "encrypted") await scrubPlainHistory(this.db, after.id)
+    } catch (e) {
+      console.warn("History not saved", e)
     }
   }
 

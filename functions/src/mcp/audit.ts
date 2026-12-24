@@ -54,6 +54,7 @@ const base = (c: AuditCtx) => ({
 /** Hooks for changeNote/createNote that write the entry inside the transaction */
 export function auditHooks(db: Firestore, uid: string, auditId: string, c: AuditCtx): WriteHooks {
   return {
+    actor: { via: "mcp", name: clean(c.tokenName, 60) ?? "AI agent", client: c.client?.name ?? null },
     beforeWrite: (tx, before, after) => {
       tx.set(db.doc(`users/${uid}/agentLog/${auditId}`), {
         ...base(c), noteId: after.id, op: c.tool, fields: changedFields(before, after),

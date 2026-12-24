@@ -102,7 +102,7 @@ export class NoteStore {
     if (note.sensitivity === "encrypted" && (note.title || note.body || note.items.length || note.links.length || note.card)) {
       throw new Error("An encrypted note must be encrypted before it's saved")
     }
-    const n: Note = { ...note, updatedAt: opts.keepTimes ? note.updatedAt : Date.now(), updatedBy: this.uid, ownerUid: note.ownerUid ?? this.uid }
+    const n: Note = { ...note, updatedAt: opts.keepTimes ? note.updatedAt : Date.now(), updatedBy: this.uid, updatedVia: null, ownerUid: note.ownerUid ?? this.uid }
     if (n.body !== undefined) n.bodyText = n.sensitivity === "encrypted" ? "" : richToText(n.body)
     const tx = this.db.transaction(["notes", "outbox"], "readwrite")
     await tx.objectStore("notes").put(n)

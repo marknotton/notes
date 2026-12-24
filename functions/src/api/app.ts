@@ -11,6 +11,7 @@ import { addItemsChange, notePatchChange, patchItemChange, removeItemChange, toI
 import { present, type Fields, type Format, type IncludeContext } from "./present"
 import { RateLimiter } from "./ratelimit"
 import { bearer, parseToken, secretMatches, type Scope, type TokenDoc } from "./tokens"
+import type { WriteHooks } from "./writes"
 import { changeNote, checkGroups, createNote, readNote, type Change } from "./writes"
 
 // ── Notes REST API (v1) ───────────────────────────────────────────────────────
@@ -19,6 +20,9 @@ import { changeNote, checkGroups, createNote, readNote, type Change } from "./wr
 
 interface Auth { uid: string, tokenId: string, scopes: Scope[], name: string }
 type AuthedRequest = Request & { auth: Auth }
+
+/** Tells the note's history which token made the change */
+const actorHooks = (req: AuthedRequest): WriteHooks => ({ actor: { via: "api", name: req.auth.name || "API" } })
 
 export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?: (uid: string) => Promise<{ name: string | null, email: string | null }> } = {}) {
   const app = express()
@@ -212,7 +216,7 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
       type, title: b.title ?? "", body, bodyText: body ? richToText(body) : "", items: toItems(b.items ?? []),
       labels: b.labels ?? [], colour: b.colour ?? "default", pinned: !!b.pinned, archived: !!b.archived,
       reminderAt: b.reminderAt ? Date.parse(b.reminderAt) : null, groupIds: b.groupIds ?? []
-    }, key(req))
+    }, key(req), actorHooks(req))
     cache.put(req.auth.uid, note)
     res.status(created ? 201 : 200).json({ data: await show(req.auth.uid, note) })
   }))
@@ -228,13 +232,13 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
     const contentChange = b.title !== undefined || b.content !== undefined
     const view = await includeView(req.auth.uid)
     const n = await changeNote(db, req.auth.uid, String(req.params.id),
-      notePatchChange(b, { uid: req.auth.uid, checkBody: (body, hostId) => checkIncludes(body, hostId, view.ctx) }), key(req), { content: contentChange })
+      notePatchChange(b, { uid: req.auth.uid, checkBody: (body, hostId) => checkIncludes(body, hostId, view.ctx) }), key(req), { content: contentChange }, actorHooks(req))
     cache.put(req.auth.uid, n)
     res.json({ data: await show(req.auth.uid, n) })
   }))
 
   const simple = (path: string, change: Change) => v1.post(`/notes/:id/${path}`, need("notes:write"), h(async (req, res) => {
-    const n = await changeNote(db, req.auth.uid, String(req.params.id), change, key(req), { content: false })
+    const n = await changeNote(db, req.auth.uid, String(req.params.id), change, key(req), { content: false }, actorHooks(req))
     cache.put(req.auth.uid, n)
     res.json({ data: await show(req.auth.uid, n) })
   }))
@@ -246,7 +250,7 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
 
   // Moves a note to the bin (deleted for good after 30 days, like in the app)
   v1.delete("/notes/:id", need("notes:write"), h(async (req, res) => {
-    const n = await changeNote(db, req.auth.uid, String(req.params.id), (cur) => (cur.trashedAt ? {} : { trashedAt: Date.now(), pinned: false }), key(req), { content: false })
+    const n = await changeNote(db, req.auth.uid, String(req.params.id), (cur) => (cur.trashedAt ? {} : { trashedAt: Date.now(), pinned: false }), key(req), { content: false }, actorHooks(req))
     cache.put(req.auth.uid, n)
     res.json({ data: await show(req.auth.uid, n, "summary") })
   }))
@@ -257,7 +261,7 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
     const b = parse(z.union([ItemIn.strict(), z.object({ items: z.array(ItemIn).min(1).max(100) }).strict()]), req.body ?? {})
     const add = "items" in b ? b.items : [b]
     let added: ChecklistItem[] = []
-    const n = await changeNote(db, req.auth.uid, String(req.params.id), addItemsChange(add, (items) => { added = items }), key(req))
+    const n = await changeNote(db, req.auth.uid, String(req.params.id), addItemsChange(add, (items) => { added = items }), key(req), { content: true }, actorHooks(req))
     cache.put(req.auth.uid, n)
     // On a retried request nothing new was added: return what's there
     res.status(201).json({ data: await show(req.auth.uid, n), added: added.map((i) => i.id) })
@@ -266,14 +270,14 @@ export function createApp(db: Firestore, opts: { perMinute?: number, lookupUser?
   v1.patch("/notes/:id/items/:itemId", need("notes:write"), h(async (req, res) => {
     const b = parse(ItemIn.partial().strict(), req.body ?? {})
     const itemId = String(req.params.itemId)
-    const n = await changeNote(db, req.auth.uid, String(req.params.id), patchItemChange(itemId, b), key(req))
+    const n = await changeNote(db, req.auth.uid, String(req.params.id), patchItemChange(itemId, b), key(req), { content: true }, actorHooks(req))
     cache.put(req.auth.uid, n)
     res.json({ data: await show(req.auth.uid, n) })
   }))
 
   v1.delete("/notes/:id/items/:itemId", need("notes:write"), h(async (req, res) => {
     const itemId = String(req.params.itemId)
-    const n = await changeNote(db, req.auth.uid, String(req.params.id), removeItemChange(itemId), key(req))
+    const n = await changeNote(db, req.auth.uid, String(req.params.id), removeItemChange(itemId), key(req), { content: true }, actorHooks(req))
     cache.put(req.auth.uid, n)
     res.json({ data: await show(req.auth.uid, n) })
   }))

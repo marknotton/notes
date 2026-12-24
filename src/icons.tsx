@@ -108,3 +108,5 @@ export const IconH3 = (p: P) => <Icon {...p}><path d="M2.5 3v10M8 3v10M2.5 8H8M1
 export const IconGrip = (p: P) => <Icon {...p}><circle cx="6" cy="4" r=".8" fill="currentColor" /><circle cx="10" cy="4" r=".8" fill="currentColor" /><circle cx="6" cy="8" r=".8" fill="currentColor" /><circle cx="10" cy="8" r=".8" fill="currentColor" /><circle cx="6" cy="12" r=".8" fill="currentColor" /><circle cx="10" cy="12" r=".8" fill="currentColor" /></Icon>
 export const IconBox = (p: P) => <Icon {...p}><rect x="2.5" y="3.5" width="11" height="9" rx="2.5" /><path d="M5.5 7h5M5.5 9.5h3" /></Icon>
 export const IconVariable = (p: P) => <Icon {...p}><path d="M5.75 2.5c-1.25 0-1.75.6-1.75 1.75v1.5c0 .9-.5 1.9-1.5 2.25 1 .35 1.5 1.35 1.5 2.25v1.5c0 1.15.5 1.75 1.75 1.75M10.25 2.5c1.25 0 1.75.6 1.75 1.75v1.5c0 .9.5 1.9 1.5 2.25-1 .35-1.5 1.35-1.5 2.25v1.5c0 1.15-.5 1.75-1.75 1.75" /></Icon>
+
+export const IconHistory = (p: P) => <Icon {...p}><path d="M2.5 8a5.5 5.5 0 1 0 1.7-3.97M2.5 2.75v2.5h2.5" /><path d="M8 5v3.25l2 1.25" /></Icon>

@@ -221,3 +221,27 @@ describe("typing presence", () => {
     await assertFails(getDocs(collection(as(SAM), "notes/shopping/presence")))
   })
 })
+
+describe("note history", () => {
+  const entry = (uid: string, extra: Record<string, unknown> = {}) => ({
+    at: serverTimestamp(), startedAt: 1, by: uid, name: "Someone", via: "app", client: null, rev: 2, fields: ["body"], kind: "edit",
+    sensitivity: "none", snap: { title: "x" }, expireAt: Timestamp.fromMillis(Date.now() + 1e9), ...extra
+  })
+  it("people who can open a note read its history and write their own entries", async () => {
+    await assertSucceeds(setDoc(doc(as(LIZZIE), `notes/shopping/history/0000abc-app-${LIZZIE}`), entry(LIZZIE)))
+    await assertSucceeds(getDocs(collection(as(MARK), "notes/shopping/history")))
+    await assertSucceeds(setDoc(doc(as(LIZZIE), `notes/shopping/history/0000abc-app-${LIZZIE}`), entry(LIZZIE, { fields: ["body", "title"] })))
+  })
+  it("nobody writes as someone else, as an agent, or on a note they can't open", async () => {
+    await assertFails(setDoc(doc(as(LIZZIE), `notes/shopping/history/0000abc-app-${MARK}`), entry(MARK)))
+    await assertFails(setDoc(doc(as(LIZZIE), `notes/shopping/history/0000abc-app-${LIZZIE}`), entry(LIZZIE, { via: "mcp" })))
+    await assertFails(setDoc(doc(as(LIZZIE), `notes/shopping/history/0000abc-mcp1a2b3c-${LIZZIE}`), entry(LIZZIE)))
+    await assertFails(setDoc(doc(as(LIZZIE), `notes/roadmap/history/0000abc-app-${LIZZIE}`), entry(LIZZIE)))
+    await assertFails(getDocs(collection(as(SAM), "notes/shopping/history")))
+  })
+  it("only the owner deletes history", async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => { await setDoc(doc(ctx.firestore(), "notes/shopping/history/0000abc-app-lizzie"), entry(LIZZIE)) })
+    await assertFails(deleteDoc(doc(as(LIZZIE), "notes/shopping/history/0000abc-app-lizzie")))
+    await assertSucceeds(deleteDoc(doc(as(MARK), "notes/shopping/history/0000abc-app-lizzie")))
+  })
+})

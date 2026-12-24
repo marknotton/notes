@@ -1200,3 +1200,29 @@ html.theming *, html.theming *::before, html.theming *::after {
 .check__desc .rich-editor .rich { min-height: 0; }
 .check__desc .rich > :first-child { margin-top: 0; }
 .check__desc .rich > :last-child { margin-bottom: 0; }
+
+/* ── Version history ── */
+.hist-modal { width: min(920px, 100%); }
+.hist { display: grid; grid-template-columns: 280px 1fr; gap: 16px; margin-top: 12px; min-height: 360px; max-height: min(70dvh, 640px); }
+.hist__list { display: flex; flex-direction: column; gap: 4px; overflow: auto; padding-right: 4px; }
+.hist__item { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; padding: 8px 10px; border-radius: var(--radius-md, 10px); border: 1px solid transparent; background: transparent; color: inherit; cursor: pointer; font: inherit; }
+.hist__item:hover { background: var(--surface-2); }
+.hist__item.is-on { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+.hist__when { font-weight: 600; font-size: var(--fs-sm); }
+.hist__who { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: var(--fs-sm); }
+.hist__clear { align-self: flex-start; margin-top: 8px; }
+.hist__view { overflow: auto; border-left: 1px solid var(--border); padding-left: 16px; min-width: 0; }
+.hist__hint { padding: 24px 0; }
+.hist__bar { gap: 8px; margin-bottom: 8px; }
+.hist__back { display: none; }
+.hist__preview h3 { margin: 4px 0 8px; font-size: var(--fs-lg); }
+.hist__items { list-style: none; padding: 0; margin: 8px 0 0; display: flex; flex-direction: column; gap: 4px; }
+.hist__items .is-heading { font-weight: 700; margin-top: 6px; }
+.hist__items .is-done { color: var(--text-3, inherit); text-decoration: line-through; }
+@media (max-width: 760px) {
+  .hist { grid-template-columns: 1fr; max-height: 68dvh; }
+  .hist__view { border-left: 0; padding-left: 0; }
+  .hist:not(.has-pick) .hist__view { display: none; }
+  .hist.has-pick .hist__list { display: none; }
+  .hist__back { display: inline-grid; }
+}

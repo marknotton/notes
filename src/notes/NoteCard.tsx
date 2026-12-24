@@ -4,7 +4,7 @@ import { featuredPictures, isLabelOnly, liveItems, type Note } from "../../share
 import { IconArchive, IconBell, IconCheckbox, IconLock, IconPalette, IconPin, IconRestore, IconShield, IconTrash, IconUnarchive, IconUsers, IconPaperclip, IconCheck, IconCopy, IconEyeOff } from "../icons"
 import { backgroundCss, colourStyle } from "../lib/backgrounds"
 import { Linkified, RichPreview } from "./RichPreview"
-import { formatWhen, formatEdited } from "./format"
+import { formatWhen, formatEditedBy, editedTitle } from "./format"
 import { nextReminder } from "./view"
 import { LinkPreviewCard } from "./LinkPreviewCard"
 import { AttachmentStrip } from "./AttachmentStrip"
@@ -35,9 +35,11 @@ interface Props {
   unlocked: boolean
   showMeta: boolean
   groupNames: (ids: string[]) => string[]
+  /** Who is looking, so "by you" can be told apart from someone else */
+  me: string | null
 }
 
-export const NoteCard = memo(function NoteCard({ note: n, actions, selected, selecting, pending, unlocked, showMeta, groupNames }: Props) {
+export const NoteCard = memo(function NoteCard({ note: n, actions, selected, selecting, pending, unlocked, showMeta, groupNames, me }: Props) {
   const hidden = n.sensitivity !== "none" && !unlocked
   const items = liveItems(n.items).filter((i) => i.text.trim() || i.description)
   const open = items.filter((i) => !i.done)
@@ -114,9 +116,9 @@ export const NoteCard = memo(function NoteCard({ note: n, actions, selected, sel
       )}
 
       <footer className="card__foot">
-        <span className="card__edited text-3" title={new Date(n.updatedAt).toLocaleString("en-GB")}>
+        <span className="card__edited text-3" title={editedTitle(n, me)}>
           {pending && <span className="card__pending" title="Saved on this device, waiting to sync" />}
-          {formatEdited(n.updatedAt)}
+          {formatEditedBy(n, me)}
         </span>
         <div className="card__actions">
           {inBin ? (

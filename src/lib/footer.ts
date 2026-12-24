@@ -29,6 +29,7 @@ export const FOOTER_ITEMS: readonly FooterItemInfo[] = [
   { id: "type", label: "Text or checklist", hint: "Switch the note between text and a checklist" },
   { id: "archive", label: "Archive", hint: "Archive or restore the note" },
   { id: "image", label: "Save as image", hint: "Save or send the note as one picture" },
+  { id: "history", label: "Version history", hint: "See who changed the note and when, and go back to an earlier version" },
   { id: "settings", label: "Note settings", hint: "Everything else about the note", required: true },
   { id: "pin", label: "Pin", hint: "Pin the note to the top of the board", hidden: true },
   { id: "include", label: "Include notes", hint: "Put other notes inside this one", hidden: true },

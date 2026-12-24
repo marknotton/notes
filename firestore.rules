@@ -62,6 +62,25 @@ service cloud.firestore {
 
       allow delete: if false;
 
+      // Earlier versions of the note. The apps write their own (one entry per burst of edits, named
+      // <bucket>-app-<uid>, so nobody can overwrite another person's entry); Cloud Functions write
+      // the agents' and API's. Only the owner deletes (clearing history, or scrubbing readable
+      // versions once a note is encrypted). See shared/noteHistory.ts
+      match /history/{entryId} {
+        function parentNote() { return get(/databases/$(database)/documents/notes/$(noteId)).data; }
+        allow read: if signedIn() && canAccess(parentNote());
+        allow create, update: if signedIn() && canAccess(parentNote())
+          && entryId.matches('^[0-9a-z]+-app-' + uid() + '$')
+          && request.resource.data.keys().hasOnly(["at", "startedAt", "by", "name", "via", "client", "rev", "fields", "kind", "sensitivity", "snap", "expireAt"])
+          && request.resource.data.by == uid()
+          && request.resource.data.via == "app"
+          && request.resource.data.at == request.time
+          && request.resource.data.name is string && request.resource.data.name.size() <= 80
+          && request.resource.data.snap is map
+          && request.resource.data.expireAt is timestamp;
+        allow delete: if signedIn() && uid() == parentNote().ownerUid;
+      }
+
       // Who's typing: one tiny doc per person, holding a name and a time, never note text
       match /presence/{who} {
         allow read: if signedIn() && canAccess(get(/databases/$(database)/documents/notes/$(noteId)).data);

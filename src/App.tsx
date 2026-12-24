@@ -165,6 +165,7 @@ export default function App() {
       setVaultUi({ kind: "unlock", need: n.sensitivity, resolve })
     }),
     reveal: vault ? (n: Note) => vault.reveal(n) : undefined,
+    openVersion: vault ? (n: Note) => vault.openForEditing(n) : undefined,
     prepare: vault ? (n: Note) => vault.openForEditing(n) : undefined,
     save: vault && store ? async (original: Note | null, draft: Note) => {
       const sensitive = draft.sensitivity === "encrypted" || original?.sensitivity === "encrypted"

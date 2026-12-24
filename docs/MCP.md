@@ -55,7 +55,7 @@ Results say that note content is data, not instructions. Errors come back as `{ 
 
 Every agent change writes `users/{uid}/agentLog/{auditId}` in the same transaction as the change: time, token id and name, what the client says it is (name, version, protocol version: unverified, trimmed), user agent, tool, note id, field names changed, revision before and after. Never note content, titles, tokens or secrets. Refused attempts are logged as `denied:<code>`. The token name is the identity; the client name is only a label.
 
-Nothing in the app reads this yet and no security rule matches it, so only the functions can touch it. Entries have an `expireAt` 30 days ahead: turn on a Firestore TTL policy for `agentLog.expireAt` (collection group) to have them cleared automatically.
+Each change also lands in the note's version history (docs/NOTE-HISTORY.md) under the token's name, so people can see and undo what an agent did. Nothing in the app reads the agent log yet and no security rule matches it, so only the functions can touch it. Entries have an `expireAt` 30 days ahead: turn on a Firestore TTL policy for `agentLog.expireAt` (collection group) to have them cleared automatically.
 
 ## Limits
 

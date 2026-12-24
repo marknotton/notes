@@ -184,6 +184,8 @@ export interface Note {
   createdAt: number
   updatedAt: number
   updatedBy: string | null
+  /** Set when an AI agent or the API made the last change: its name (the person it acts for is still updatedBy). Cleared by any edit in the app */
+  updatedVia?: string | null
   /** When this note is a conflict copy, the note it came from */
   conflictOf: string | null
 }

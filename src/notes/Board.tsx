@@ -52,6 +52,8 @@ export interface BoardHooks {
   unlock: (n: Note) => Promise<boolean>
   /** The note as it should be shown (decrypted), or null while it can't be */
   reveal?: (n: Note) => Note | null
+  /** Decrypts an earlier version of an encrypted note (for its history) */
+  openVersion?: (n: Note) => Promise<Note>
   /** The note ready for the editor (decrypted). Throws if it can't be opened */
   prepare?: (n: Note) => Promise<Note>
   /** Saves an editor draft. Defaults to the store's merge-and-save */
@@ -344,7 +346,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
                 render={(n) => {
                   const shown = n.sensitivity === "encrypted" && hooks.reveal ? hooks.reveal(n) : n
                   return <NoteCard note={shown ?? n} actions={actions} selected={selected.has(n.id)} selecting={selected.size > 0}
-                    pending={store.isPending(n.id)} unlocked={!!shown && hooks.isUnlocked(n)} showMeta={eff.showCardMeta} groupNames={groupNames} />
+                    pending={store.isPending(n.id)} unlocked={!!shown && hooks.isUnlocked(n)} showMeta={eff.showCardMeta} groupNames={groupNames} me={store.uid} />
                 }} />
             </section>
           ))}
@@ -358,7 +360,7 @@ export function Board({ store, settings, update, dialogs, onDirty, hooks, openRe
       {editing && (
         <NoteEditor key={editing.note.id} store={store} note={editing.note} isNew={editing.isNew} autosave={settings.autosave} labels={labels}
           dialogs={dialogs} syncLabel={hooks.syncLabel} onClose={closeEditor} onDirty={onDirty} groupNames={groupNames}
-          onShare={hooks.onShare} onOpenNote={openFromEditor} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} saveNote={hooks.save} onLock={hooks.onLock} onRelock={hooks.relock} />
+          onShare={hooks.onShare} onOpenNote={openFromEditor} framing onSensitivity={hooks.onSensitivity} reveal={hooks.reveal} openVersion={hooks.openVersion} saveNote={hooks.save} onLock={hooks.onLock} onRelock={hooks.relock} />
       )}
 
       {picPop.anchor && picFor && (
