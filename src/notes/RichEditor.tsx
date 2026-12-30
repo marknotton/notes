@@ -21,6 +21,7 @@ import { forgetNote } from "../lib/variables/engine"
 import { Box } from "./Box"
 import { embedNode } from "../../shared/embeds"
 import { TEXT_SIZES, TextSize } from "./TextSize"
+import { Tooltip } from "../components/Tooltip"
 import { Popover, usePopover } from "../components/Popover"
 
 // ── Rich text editor ──────────────────────────────────────────────────────────
@@ -227,7 +228,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude, onVa
       <T on={s.h2} label="Subheading" onClick={() => chain().toggleHeading({ level: 2 }).run()}><IconH2 /></T>
       <T on={s.h3} label="Small heading" onClick={() => chain().toggleHeading({ level: 3 }).run()}><IconH3 /></T>
       <span className="rich-toolbar__sep" />
-      <button type="button" className={`btn btn--icon btn--sm${s.size !== "normal" ? " is-active" : ""}`} aria-label="Text size" title="Text size" onClick={(e) => sizePop.open(e.currentTarget)}><span className="rich-toolbar__aa">Aa</span></button>
+      <Tooltip label="Text size"><button type="button" className={`btn btn--icon btn--sm${s.size !== "normal" ? " is-active" : ""}`} aria-label="Text size" onClick={(e) => sizePop.open(e.currentTarget)}><span className="rich-toolbar__aa">Aa</span></button></Tooltip>
       {sizePop.anchor && (
         <Popover anchor={sizePop.anchor} onClose={sizePop.close}>
           {TEXT_SIZES.map((t) => (
@@ -246,7 +247,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude, onVa
       <T on={s.ordered} label="Numbered list" onClick={() => chain().toggleOrderedList().run()}><IconNumbers /></T>
       {!noTasks && <T on={s.task} label="Checklist" onClick={() => chain().toggleTaskList().run()}><IconCheckbox /></T>}
       <T on={s.quote} label="Quote" onClick={() => chain().toggleBlockquote().run()}><IconQuote /></T>
-      <T on={s.box} label="Box around the text" onClick={() => chain().toggleBox().run()}><IconBox /></T>
+      <T on={s.box} label="Card (a rounded box for the text)" onClick={() => chain().toggleBox().run()}><IconBox /></T>
       <T on={s.code} label="Code" onClick={() => chain().toggleCodeBlock().run()}><IconCode /></T>
       <T label="Divider" onClick={() => chain().setHorizontalRule().run()}><IconDivider /></T>
       {onPicture && <T label="Picture in the text" onClick={() => pick.current?.click()}><IconImage /></T>}
@@ -254,7 +255,7 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude, onVa
       {onVariable && <T label="Variable" onClick={onVariable}><IconVariable /></T>}
       <input ref={pick} type="file" accept="image/*" multiple hidden onChange={(e) => { const f = [...(e.target.files ?? [])]; e.target.value = ""; if (f.length) onPicture?.(f) }} />
       <span className="spacer" />
-      <button type="button" className="btn btn--sm btn--ghost rich-toolbar__md" title="Edit as Markdown" onClick={onMarkdown}>Markdown</button>
+      <Tooltip label="Edit as Markdown"><button type="button" className="btn btn--sm btn--ghost rich-toolbar__md" aria-label="Edit as Markdown" onClick={onMarkdown}>Markdown</button></Tooltip>
       <T label="Undo" disabled={!s.canUndo} onClick={() => chain().undo().run()}><IconUndo /></T>
       <T label="Redo" disabled={!s.canRedo} onClick={() => chain().redo().run()}><IconRedo /></T>
     </div>
@@ -262,5 +263,5 @@ function Toolbar({ editor, promptForLink, onMarkdown, onPicture, onInclude, onVa
 }
 
 function T({ on, label, onClick, disabled, children }: { on?: boolean, label: string, onClick: () => void, disabled?: boolean, children: ReactNode }) {
-  return <button type="button" className={`btn btn--icon btn--sm${on ? " is-active" : ""}`} aria-pressed={on} aria-label={label} title={label} disabled={disabled} onClick={onClick}>{children}</button>
+  return <Tooltip label={label}><button type="button" className={`btn btn--icon btn--sm${on ? " is-active" : ""}`} aria-pressed={on} aria-label={label} disabled={disabled} onClick={onClick}>{children}</button></Tooltip>
 }
