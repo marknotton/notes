@@ -1,5 +1,9 @@
 # History
 
+## v0.5.0 (2026-12-31)
+
+- Note history with restore and last edited by on cards, notes open offline straight away, and fixes for sign-in refresh and card toolbar icons.
+
 ## v0.4.0 (2026-12-23)
 
 - Variables, global variables, Google Photos picker, footer customiser, checklist headings and item menu, live typing in shared notes, and AI agent access (MCP).
