@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
+import { useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type ReactNode } from "react"
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core"
 import { SortableContext, sortableKeyboardCoordinates, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
@@ -6,6 +6,7 @@ import { liveItems, type ChecklistItem, type RichNode } from "../../shared/model
 import { richToText } from "../../shared/text"
 import { IconBell, IconCheckbox, IconChevronDown, IconChevronRight, IconDrag, IconHeading, IconMore, IconPlus, IconText, IconList, IconX } from "../icons"
 import { uuid } from "../lib/store/noteStore"
+import { pastedLines } from "../lib/pasteLines"
 import { formatWhen } from "./format"
 import { useCommands } from "../lib/commands"
 import { Popover, usePopover } from "../components/Popover"
@@ -125,6 +126,28 @@ export function Checklist({ items, onChange: emit, onPickReminder, rich }: Props
     return item
   }
 
+  /** Pasting several lines: the first goes into this item at the caret, every other line becomes its own item below */
+  const onPaste = (e: ClipboardEvent<HTMLInputElement>, item: ChecklistItem) => {
+    const lines = pastedLines(e.clipboardData.getData("text/plain"))
+    const idx = open.indexOf(item)
+    if (!lines || idx < 0) return
+    e.preventDefault()
+    const el = e.currentTarget
+    const from = el.selectionStart ?? item.text.length, to = el.selectionEnd ?? from
+    const head = item.text.slice(0, from), tail = item.text.slice(to)
+    const texts = [...lines]
+    texts[0] = head + texts[0]
+    texts[texts.length - 1] += tail
+    const prev = open[idx], next = open[idx + 1] ?? null
+    const n = texts.length - 1
+    const made: ChecklistItem[] = texts.slice(1).map((text, k) => ({
+      id: uuid(), text, done: false, indent: item.heading ? 0 : item.indent, remindAt: null,
+      pos: next ? prev.pos + ((next.pos - prev.pos) / (n + 1)) * (k + 1) : prev.pos + k + 1
+    }))
+    focus(made[made.length - 1].id, "end")
+    onChange([...items.map((i) => (i.id === item.id ? { ...i, text: texts[0] } : i)), ...made])
+  }
+
   const remove = (item: ChecklistItem, focusPrev = false) => {
     const list = item.done ? done : open
     const prev = list.slice(0, list.indexOf(item)).reverse().find((i) => !i.description)
@@ -193,7 +216,7 @@ export function Checklist({ items, onChange: emit, onPickReminder, rich }: Props
 
   const row = (item: ChecklistItem) => (
     <Row key={item.id} item={item} inputRef={(el) => { if (el) refs.current.set(item.id, el); else refs.current.delete(item.id) }}
-      onToggle={() => toggle(item)} onText={(text) => patch(item.id, { text }, true)} onKey={(e) => onKey(e, item)}
+      onToggle={() => toggle(item)} onText={(text) => patch(item.id, { text }, true)} onKey={(e) => onKey(e, item)} onPaste={(e) => onPaste(e, item)}
       onRemove={() => remove(item)}
       inSection={inSection.has(item.id)}
       onConvert={(to) => convert(item, to)}
@@ -238,6 +261,7 @@ interface RowProps {
   onToggle: () => void
   onText: (t: string) => void
   onKey: (e: KeyboardEvent<HTMLInputElement>) => void
+  onPaste: (e: ClipboardEvent<HTMLInputElement>) => void
   onRemove: () => void
   onConvert: (to: Kind) => void
   onReminder: () => void
@@ -246,7 +270,7 @@ interface RowProps {
   editor: ReactNode
 }
 
-function Row({ item, inputRef, onToggle, onText, onKey, onRemove, onConvert, onReminder, inSection, editor }: RowProps) {
+function Row({ item, inputRef, onToggle, onText, onKey, onPaste, onRemove, onConvert, onReminder, inSection, editor }: RowProps) {
   const sortable = useSortable({ id: item.id, disabled: item.done })
   const menu = usePopover()
   const style = { transform: CSS.Transform.toString(sortable.transform), transition: sortable.transition, "--indent": item.indent } as React.CSSProperties
@@ -264,7 +288,7 @@ function Row({ item, inputRef, onToggle, onText, onKey, onRemove, onConvert, onR
         : <span className="check__box check__box--none" aria-hidden />}
       {item.description
         ? <div className="check__desc">{editor}</div>
-        : <input ref={inputRef} className="check__text" value={item.text} placeholder={item.heading ? "Heading" : "List item"} aria-label={item.heading ? "Heading" : undefined} onChange={(e) => onText(e.target.value)} onKeyDown={onKey} />}
+        : <input ref={inputRef} className="check__text" value={item.text} placeholder={item.heading ? "Heading" : "List item"} aria-label={item.heading ? "Heading" : undefined} onChange={(e) => onText(e.target.value)} onKeyDown={onKey} onPaste={onPaste} />}
       {kind === "item" && item.remindAt && <span className="pill check__when" title="Reminder"><IconBell width={11} height={11} /> {formatWhen(item.remindAt)}</span>}
       <button type="button" className="btn btn--icon btn--sm check__act" aria-label="More options" aria-haspopup="menu" aria-expanded={!!menu.anchor} title="More options" onClick={(e) => menu.open(e.currentTarget)}><IconMore /></button>
       {menu.anchor && (
