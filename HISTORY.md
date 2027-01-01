@@ -1,5 +1,9 @@
 # History
 
+## v0.5.1 (2027-01-01)
+
+- Pasting several lines into a checklist item makes one item per line
+
 ## v0.5.0 (2026-12-31)
 
 - Note history with restore and last edited by on cards, notes open offline straight away, and fixes for sign-in refresh and card toolbar icons.
